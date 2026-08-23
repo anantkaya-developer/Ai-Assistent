@@ -1,0 +1,906 @@
+<title>Office in Motion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#050a11;--panel:rgba(8,16,26,.84);--line:#1b2f45;--fg:#e6f0fa;--mid:#a8bccd;--dim:#7089a0;
+  --cy:#38c9f5;--green:#2ed47f;--amber:#f0a93a;--red:#f2453d;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:13px;overflow:hidden}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+/* a little depth at the edges of the frame */
+#vig{position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(120% 88% at 50% 42%,transparent 42%,rgba(2,5,10,.72) 100%)}
+
+.hud{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  backdrop-filter:blur(10px);padding:10px 13px}
+#top{left:14px;top:14px;display:flex;align-items:center;gap:11px}
+#top h1{margin:0;font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+#top .tag{font-size:11px;color:var(--dim);border-left:1px solid var(--line);padding-left:11px}
+#legend{right:14px;top:14px;display:flex;gap:14px;align-items:center}
+.lg{display:flex;align-items:center;gap:6px;font-size:12px;color:#b9cadb}
+.d{width:8px;height:8px;border-radius:50%;flex:none}
+#flow{left:50%;transform:translateX(-50%);top:14px;display:flex;gap:0;padding:8px 12px}
+.fs{display:flex;align-items:center;gap:7px;padding:0 12px;border-right:1px solid var(--line)}
+.fs:last-child{border-right:0}
+.fs i{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-style:normal;
+  font-size:11px;font-weight:600;background:#13233a;color:#7f9ab3;border:1px solid #24405c;transition:.25s}
+.fs span{font-size:11.5px;color:var(--dim);white-space:nowrap;transition:.25s}
+.fs.on i{background:rgba(46,212,127,.18);color:#5ef0a4;border-color:var(--green);
+  box-shadow:0 0 12px rgba(46,212,127,.5)}
+.fs.on span{color:#e6f0fa}
+.fs.done i{border-color:#2c5470;color:#bcd3e6}
+#step{left:14px;bottom:14px;min-width:320px;max-width:44vw}
+#step .k{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+#step .v{margin-top:4px;font-size:14px;font-weight:500;color:#fff}
+#step .v b{color:var(--green);font-weight:600}
+#step .bar{margin-top:9px;height:5px;border-radius:3px;background:#152437;overflow:hidden}
+#step .bar i{display:block;height:100%;width:0;border-radius:3px;
+  background:linear-gradient(90deg,#1fae63,#39e08a)}
+#roster{right:14px;bottom:14px;display:grid;gap:5px;min-width:196px}
+.rrow{display:flex;align-items:center;gap:8px;font-size:12px}
+.rrow .nm{flex:1;color:#cbdaea}
+.rrow .st{font-size:11.5px;color:var(--dim)}
+#ctl{left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:8px;align-items:center;
+  padding:7px 9px}
+.btn{font:inherit;font-size:11.5px;color:#b9cadb;background:#10203180;border:1px solid var(--line);
+  border-radius:7px;padding:5px 11px;cursor:pointer;transition:.2s}
+.btn:hover{color:#fff;border-color:#2f5573}
+.btn.on{color:#0b1b12;background:var(--green);border-color:var(--green);font-weight:600}
+#ctl .hint{font-size:11px;color:var(--dim);padding-left:4px}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:9;
+  font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);transition:opacity .5s}
+#load.gone{opacity:0;pointer-events:none}
+@media (max-width:900px){#roster,#flow{display:none}#step{max-width:66vw;min-width:0}}
+</style>
+
+<div id="stage"></div>
+<div id="vig"></div>
+<div id="load">building the office…</div>
+
+<div class="hud" id="top"><h1>Office in Motion</h1><span class="tag">3D demo &middot; code-built</span></div>
+<div class="hud" id="legend">
+  <span class="lg"><i class="d" style="background:#9aa8b4"></i>Idle</span>
+  <span class="lg"><i class="d" style="background:#2ed47f"></i>Working</span>
+  <span class="lg"><i class="d" style="background:#f0a93a"></i>Review</span>
+</div>
+<div class="hud" id="flow"></div>
+<div class="hud" id="step">
+  <div class="k">Live step</div>
+  <div class="v" id="stepTxt">warming up&hellip;</div>
+  <div class="bar"><i id="stepBar"></i></div>
+</div>
+<div class="hud" id="roster"></div>
+<div class="hud" id="ctl">
+  <button class="btn on" id="bFollow">Follow camera</button>
+  <button class="btn" id="bTop">Top view</button>
+  <button class="btn" id="bReset">Reset</button>
+  <span class="hint">drag &middot; scroll to zoom</span>
+</div>
+
+<script>__THREE__</script>
+<script>
+(function(){
+"use strict";
+var T = THREE, PI = Math.PI;
+var q = function(id){ return document.getElementById(id); };
+
+/* ═════════════════ the staff ═════════════════ */
+var AGENTS = [
+  {k:'files',  name:'FILES',     col:0x3fa9f5},
+  {k:'music',  name:'MUSIC',     col:0xc061f0},
+  {k:'system', name:'SYSTEM',    col:0x2ed47f},
+  {k:'web',    name:'WEB',       col:0x38c9f5},
+  {k:'time',   name:'REMINDERS', col:0xf0a93a},
+  {k:'screen', name:'SCREEN',    col:0x5fd0e8}
+];
+var TASKS = [
+  'Downloads folder scan karke purani files nikaalo',
+  'Playlist banao — 40 minute ka focus mix',
+  'System logs scan karke report banao',
+  'Aaj ki top tech news le aao',
+  'Raat 9 baje backup ka reminder lagao',
+  'Screen ka shot lekar notes me save karo'
+];
+var IDLE = 0x9aa8b4, GREEN = 0x2ed47f, AMBER = 0xf0a93a;
+var FLOW = ['Request', 'Manager assigns', 'Agent works', 'Back to manager', 'Response'];
+
+/* the floor plan, in metres */
+var BX = [-9, -5.4, -1.8, 1.8, 5.4, 9];
+var BW = 3.6, RW = 24, RD = 18;
+var SEAT_Z = 1.55, DESK_Z = .35, AISLE_Z = -2.7, MGR_Z = -6.2;
+
+/* ═════════════════ scene ═════════════════ */
+var scene = new T.Scene();
+scene.background = new T.Color(0x05090f);
+scene.fog = new T.Fog(0x05090f, 30, 70);
+
+var camera = new T.PerspectiveCamera(34, 1, .1, 200);
+var HOME = {az:0, el:.52, dist:24.5, tx:0, ty:1.5, tz:-.4};
+var cam = Object.assign({}, HOME);
+var camGoal = Object.assign({}, HOME);
+function placeCamera(){
+  camera.position.set(
+    cam.tx + cam.dist * Math.cos(cam.el) * Math.sin(cam.az),
+    cam.ty + cam.dist * Math.sin(cam.el),
+    cam.tz + cam.dist * Math.cos(cam.el) * Math.cos(cam.az));
+  camera.lookAt(cam.tx, cam.ty, cam.tz);
+}
+
+var renderer = new T.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+q('stage').appendChild(renderer.domElement);
+function resize(){
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight, false);
+}
+addEventListener('resize', resize);
+
+/* ═════════════════ materials & helpers ═════════════════ */
+function mat(c, r, m, e, ei){
+  return new T.MeshStandardMaterial({color:c, roughness:r==null?.8:r, metalness:m||0,
+    emissive:e||0x000000, emissiveIntensity:ei==null?1:ei});
+}
+var M = {
+  floor:  mat(0x3d464f, .55, .12),
+  rug:    mat(0x2f3a45, .95, 0),
+  wall:   mat(0x2e373f, .93, 0)
+};
+M.trim  = mat(0x49555f, .6, .25);
+M.wood  = mat(0x7a5231, .68, .06);
+M.woodDk= mat(0x4f3620, .78, .05);
+M.metal = mat(0x6b7783, .38, .7);
+M.dark  = mat(0x151b22, .82, .12);
+M.chair = mat(0x1d232b, .78, .1);
+M.skin  = mat(0xdca87e, .78, 0);
+M.hair  = mat(0x2b3138, .86, 0);
+M.paper = mat(0xd8dde3, .92, 0);
+M.glass = new T.MeshPhysicalMaterial({color:0xa8e2f2, transparent:true, opacity:.12,
+  roughness:.05, metalness:0, side:T.DoubleSide});
+M.eye   = mat(0x11151a, .5, 0);
+
+function box(w,h,d,m,x,y,z,parent,noShadow){
+  var g = new T.Mesh(new T.BoxGeometry(w,h,d), m);
+  g.position.set(x,y,z);
+  g.castShadow = !noShadow; g.receiveShadow = !noShadow;
+  (parent||scene).add(g); return g;
+}
+function cyl(rt,rb,h,seg,m,x,y,z,parent,noShadow){
+  var g = new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg||16), m);
+  g.position.set(x,y,z);
+  g.castShadow = !noShadow; g.receiveShadow = !noShadow;
+  (parent||scene).add(g); return g;
+}
+function hex(n){ return '#' + n.toString(16).padStart(6,'0'); }
+function rnd(a,b){ return a + Math.random()*(b-a); }
+
+/* tiny tween engine — used for chairs rolling back, packets flying, arms lifting */
+var tweens = [];
+function tween(obj, prop, to, dur, delay){
+  tweens.push({o:obj, p:prop, from:null, to:to, t:-(delay||0), d:dur});
+}
+function stepTweens(dt){
+  for(var i=tweens.length-1;i>=0;i--){
+    var w = tweens[i];
+    w.t += dt;
+    if(w.t < 0) continue;
+    if(w.from === null) w.from = w.o[w.p];
+    var u = Math.min(1, w.t / w.d), e = u<.5 ? 2*u*u : 1-Math.pow(-2*u+2,2)/2;
+    w.o[w.p] = w.from + (w.to - w.from) * e;
+    if(u >= 1) tweens.splice(i,1);
+  }
+}
+
+/* ═════════════════ textures ═════════════════ */
+function floorTex(){
+  var c = document.createElement('canvas'); c.width = c.height = 256;
+  var x = c.getContext('2d');
+  var g = x.createLinearGradient(0,0,256,256);
+  g.addColorStop(0,'#4a545f'); g.addColorStop(1,'#3d464f');
+  x.fillStyle = g; x.fillRect(0,0,256,256);
+  x.strokeStyle = 'rgba(10,16,22,.5)'; x.lineWidth = 4; x.strokeRect(0,0,256,256);
+  x.fillStyle = 'rgba(255,255,255,.035)';
+  for(var i=0;i<200;i++) x.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+  var t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(16,12); t.anisotropy = 8;
+  return t;
+}
+M.floor.map = floorTex();
+
+/* a monitor that actually has something on it */
+function screenTex(col){
+  var c = document.createElement('canvas'); c.width = 256; c.height = 160;
+  var tex = new T.CanvasTexture(c);
+  var x = c.getContext('2d');
+  var rows = [];
+  for(var i=0;i<11;i++) rows.push({w:rnd(.25,.95), ind:Math.floor(rnd(0,3))});
+  function paint(colour, scroll, hot){
+    x.fillStyle = '#080f17'; x.fillRect(0,0,256,160);
+    x.fillStyle = 'rgba(255,255,255,.05)'; x.fillRect(0,0,256,14);
+    x.fillStyle = colour; x.globalAlpha = .85;
+    x.fillRect(6,5,26,5); x.fillRect(38,5,16,5);
+    x.globalAlpha = 1;
+    for(var i=0;i<rows.length;i++){
+      var r = rows[(i + scroll) % rows.length];
+      var y = 24 + i*12;
+      x.globalAlpha = hot ? .95 : .6;
+      x.fillStyle = colour;
+      x.fillRect(10 + r.ind*10, y, r.w * (190 - r.ind*10), 5);
+      x.globalAlpha = .25;
+      x.fillRect(10 + r.ind*10 + r.w*(190-r.ind*10) + 6, y, 18, 5);
+    }
+    x.globalAlpha = 1;
+    tex.needsUpdate = true;
+  }
+  paint(hex(col), 0, false);
+  return {tex:tex, paint:paint};
+}
+
+/* a floating label: name plates, status pills, the WELCOME mat */
+function label(text, col, on){
+  var c = document.createElement('canvas'); c.width = 320; c.height = 84;
+  var x = c.getContext('2d'), tex = new T.CanvasTexture(c);
+  function paint(txt, colour, lit){
+    x.clearRect(0,0,320,84);
+    x.fillStyle = lit ? 'rgba(6,26,18,.95)' : 'rgba(9,16,25,.93)';
+    x.strokeStyle = colour; x.lineWidth = 3;
+    var r = 15;
+    x.beginPath(); x.moveTo(8+r,8);
+    x.arcTo(312,8,312,76,r); x.arcTo(312,76,8,76,r);
+    x.arcTo(8,76,8,8,r); x.arcTo(8,8,312,8,r); x.closePath();
+    x.fill(); x.stroke();
+    x.fillStyle = colour; x.font = '600 34px Inter, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(txt, 160, 45);
+    tex.needsUpdate = true;
+  }
+  paint(text, col, !!on);
+  var sp = new T.Sprite(new T.SpriteMaterial({map:tex, transparent:true, depthTest:true}));
+  sp.scale.set(2.5,.66,1);
+  sp.userData = {paint:paint};
+  return sp;
+}
+
+/* ═════════════════ the shell of the room ═════════════════ */
+var floor = new T.Mesh(new T.PlaneGeometry(RW, RD), M.floor);
+floor.rotation.x = -PI/2; floor.receiveShadow = true; scene.add(floor);
+
+box(RW, 4.4, .4, M.wall, 0, 2.2, -RD/2);
+box(.4, 3.4, RD, M.wall, -RW/2, 1.7, 0);
+box(.4, 3.4, RD, M.wall,  RW/2, 1.7, 0);
+box(RW, .16, .46, M.trim, 0, 4.44, -RD/2, null, true);
+box(.46, .16, RD, M.trim, -RW/2, 3.44, 0, null, true);
+box(.46, .16, RD, M.trim,  RW/2, 3.44, 0, null, true);
+box(RW, .2, .5, M.trim, 0, .1, -RD/2 + .3, null, true);
+/* a glowing strip along the top of the back wall */
+box(RW - 1.4, .1, .12, mat(0x0d1219,.5,.2,0x8fd0ff,2.4), 0, 4.28, -RD/2 + .24, null, true);
+
+/* a rug under the manager's desk */
+var rug = new T.Mesh(new T.PlaneGeometry(8.4, 4.4), M.rug);
+rug.rotation.x = -PI/2; rug.position.set(0,.012,MGR_Z + .3); rug.receiveShadow = true;
+scene.add(rug);
+
+/* lights */
+scene.add(new T.AmbientLight(0x3d566f, 1.35));
+scene.add(new T.HemisphereLight(0xa8cfe8, 0x1b2029, .85));
+for(var li=-1; li<=1; li++){
+  var pl = new T.PointLight(0xbfe4ff, 42, 20, 2); pl.position.set(li*7.6, 3.6, -3.4); scene.add(pl);
+  var pl2 = new T.PointLight(0xbfe4ff, 32, 18, 2); pl2.position.set(li*7.6, 3.6, 3.6); scene.add(pl2);
+}
+var key = new T.DirectionalLight(0xdcecff, 1.85);
+key.position.set(7, 16, 13); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -16; key.shadow.camera.right = 16;
+key.shadow.camera.top = 16;   key.shadow.camera.bottom = -16;
+key.shadow.camera.far = 52;   key.shadow.bias = -.0014;
+scene.add(key);
+
+/* ═════════════════ back wall dressing ═════════════════ */
+(function bookshelf(x){
+  var g = new T.Group(); g.position.set(x, 0, -RD/2 + .62); scene.add(g);
+  box(3.3, 3.1, .08, M.woodDk, 0, 1.55, -.24, g);      /* back      */
+  box(.1, 3.1, .5, M.woodDk, -1.6, 1.55, 0, g);        /* sides     */
+  box(.1, 3.1, .5, M.woodDk,  1.6, 1.55, 0, g);
+  box(3.3, .1, .52, M.wood, 0, 3.05, 0, g);            /* top       */
+  for(var sh=0; sh<4; sh++){
+    var y = .34 + sh*.72;
+    box(3.1, .07, .5, M.wood, 0, y, 0, g);
+    var bx = -1.5;
+    while(bx < 1.36){
+      var w = rnd(.07,.15), h = rnd(.36,.58);
+      var b = box(w, h, rnd(.3,.42),
+        mat(new T.Color().setHSL(rnd(.02,.13), .4, rnd(.28,.5)).getHex(), .9, 0),
+        bx + w/2, y + h/2 + .04, .06, g, true);
+      if(Math.random() < .12) b.rotation.z = .2;
+      bx += w + .016;
+    }
+  }
+})(-7.6);
+
+(function whiteboard(x){
+  var c = document.createElement('canvas'); c.width = 512; c.height = 300;
+  var t = c.getContext('2d');
+  t.fillStyle = '#c3cad1'; t.fillRect(0,0,512,300);
+  t.strokeStyle = '#4a5560'; t.lineWidth = 3; t.lineCap = 'round';
+  for(var i=0;i<4;i++){
+    var bx0 = 40 + i*115, by = 60 + (i%2)*90;
+    t.strokeRect(bx0, by, 78, 48);
+    t.beginPath(); t.moveTo(bx0+78, by+24); t.lineTo(bx0+112, by+24); t.stroke();
+    t.beginPath(); t.moveTo(bx0+104, by+18); t.lineTo(bx0+112, by+24); t.lineTo(bx0+104, by+30); t.stroke();
+  }
+  t.strokeStyle = '#8a97a3';
+  for(var j=0;j<7;j++){
+    t.beginPath();
+    t.moveTo(60, 210 + j*11); t.lineTo(60 + rnd(120,380), 210 + j*11); t.stroke();
+  }
+  var tex = new T.CanvasTexture(c);
+  var m = new T.MeshStandardMaterial({map:tex, roughness:.85});
+  box(4.4, 2.6, .1, m, x, 2.5, -RD/2 + .27, null, true);
+  box(4.7, .14, .16, M.trim, x, 1.12, -RD/2 + .3, null, true);
+})(7.4);
+
+(function clock(x){
+  var g = new T.Group(); g.position.set(x, 3.05, -RD/2 + .3); scene.add(g);
+  cyl(.42,.42,.06,30, M.trim, 0,0,-.02, g, true).rotation.x = PI/2;
+  cyl(.37,.37,.07,30, mat(0xd6dee6,.7,.05), 0,0,.01, g, true).rotation.x = PI/2;
+  for(var t2=0;t2<12;t2++){
+    var a = t2/12*6.283;
+    box(.03,.06,.02, M.dark, Math.sin(a)*.3, Math.cos(a)*.3, .05, g, true).rotation.z = -a;
+  }
+  var d = new Date();
+  function hand(len, w, ang){
+    var p = new T.Group(); p.position.z = .06; g.add(p);
+    box(w, len, .02, M.dark, 0, len/2, 0, p, true);
+    p.rotation.z = -ang;
+    return p;
+  }
+  hand(.19, .045, ((d.getHours()%12) + d.getMinutes()/60)/12 * 6.283);
+  hand(.28, .03,  (d.getMinutes()/60) * 6.283);
+  cyl(.035,.035,.03,12, M.dark, 0,0,.08, g, true).rotation.x = PI/2;
+})(11.0);
+
+/* a night window on the left, so the room has an outside */
+(function window_(){
+  var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  var x = c.getContext('2d');
+  var g = x.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,'#0a1830'); g.addColorStop(.62,'#10233f'); g.addColorStop(1,'#1b3350');
+  x.fillStyle = g; x.fillRect(0,0,256,256);
+  for(var b=0;b<16;b++){
+    var bw = rnd(14,30), bh = rnd(50,150), bx0 = rnd(0,240);
+    x.fillStyle = 'rgba(6,12,22,.85)';
+    x.fillRect(bx0, 256-bh, bw, bh);
+    for(var wy=256-bh+6; wy<250; wy+=9){
+      for(var wx=bx0+3; wx<bx0+bw-3; wx+=7){
+        if(Math.random() < .38){
+          x.fillStyle = Math.random()<.75 ? 'rgba(255,208,130,.85)' : 'rgba(150,220,255,.8)';
+          x.fillRect(wx, wy, 3, 4);
+        }
+      }
+    }
+  }
+  var tex = new T.CanvasTexture(c);
+  var m = new T.MeshStandardMaterial({map:tex, emissiveMap:tex, emissive:0xffffff,
+    emissiveIntensity:.55, roughness:.9});
+  var p = new T.Mesh(new T.PlaneGeometry(12, 3.2), m);
+  p.position.set(-RW/2 + .25, 1.9, -1.5); p.rotation.y = PI/2;
+  scene.add(p);
+  for(var i=-2;i<=2;i++){
+    box(.1, 3.2, .12, M.trim, -RW/2 + .16, 1.9, -1.5 + i*3, null, true);
+  }
+  box(.1, .14, 12, M.trim, -RW/2 + .16, 3.5, -1.5, null, true);
+  var gl = new T.PointLight(0x6fa8dc, 9, 12, 2); gl.position.set(-RW/2 + 2, 2.4, -1.5); scene.add(gl);
+})();
+
+/* ═════════════════ server racks ═════════════════ */
+var rackLeds = [];
+for(var r=0;r<4;r++){
+  var rz = -6.6 + r*1.55;
+  box(1.6, 3.1, 1.2, M.dark, RW/2 - 1.1, 1.55, rz);
+  box(1.66, .1, 1.26, M.trim, RW/2 - 1.1, 3.14, rz, null, true);
+  for(var u=0;u<8;u++){
+    box(1.36, .14, .06, mat(0x11202c,.6,.3), RW/2 - 1.1, .42 + u*.33, rz - .61, null, true);
+    var led = box(.07,.07,.05, mat(0x0a1a12,.4,.2,0x39e08a,2), RW/2 - 1.72, .42 + u*.33, rz - .61, null, true);
+    rackLeds.push({m:led.material, o:Math.random()*6});
+  }
+}
+
+/* ═════════════════ entrance & lounge ═════════════════ */
+(function(){
+  var mat_ = new T.Mesh(new T.PlaneGeometry(4.6, 2.2), mat(0x232a31,.95,0));
+  mat_.rotation.x = -PI/2; mat_.position.set(0,.014,7.4); mat_.receiveShadow = true;
+  scene.add(mat_);
+  var w = label('WELCOME', '#8ea6bb');
+  w.scale.set(2.6,.68,1); w.position.set(0,.16,7.4); scene.add(w);
+  box(.14, 3.2, 4.6, M.glass, 0, 1.6, RD/2 - .3);
+  box(.2, 3.4, .16, M.trim, 0, 1.7, RD/2 - .3, null, true);
+  [-6.6, 6.6].forEach(function(sx){
+    box(3.6,.46,1.3, mat(0x424953,.9,0), sx,.3,6.6);
+    box(3.6,.62,.32, mat(0x424953,.9,0), sx,.66,7.15);
+    box(.3,.5,1.3, mat(0x363d46,.9,0), sx-1.65,.32,6.6, null, true);
+    box(.3,.5,1.3, mat(0x363d46,.9,0), sx+1.65,.32,6.6, null, true);
+    cyl(.5,.5,.06,20, M.woodDk, sx, .42, 5.0);
+    cyl(.06,.06,.4,10, M.metal, sx, .2, 5.0, null, true);
+  });
+})();
+
+/* plants */
+function plant(x, z, s){
+  var g = new T.Group(); g.position.set(x,0,z); g.scale.setScalar(s||1); scene.add(g);
+  cyl(.26,.2,.42,14, mat(0x7c5c46,.9,0), 0,.21,0, g);
+  for(var i=0;i<8;i++){
+    var a = i/8*6.283, leaf = new T.Mesh(new T.ConeGeometry(.17,.85,6),
+      mat(new T.Color().setHSL(.33, .4, rnd(.2,.32)).getHex(), .9, 0));
+    leaf.position.set(Math.cos(a)*.15, .8, Math.sin(a)*.15);
+    leaf.rotation.z = Math.cos(a)*.5; leaf.rotation.x = -Math.sin(a)*.5;
+    leaf.castShadow = true; g.add(leaf);
+  }
+}
+[-11.1,-7.3,-3.5,3.5,7.3,11.1].forEach(function(px){ plant(px, -1.5, .95); });
+plant(-10.9, 5.6, 1.15); plant(10.9, 5.6, 1.15);
+plant(-4.9, 8.2, 1); plant(4.9, 8.2, 1);
+
+/* ═════════════════ people ═════════════════ */
+var SHIRTS = [0x4a5c74, 0x5d4a68, 0x3f6560, 0x4b5566, 0x77593f, 0x445a70];
+function makePerson(shirtCol){
+  var g = new T.Group();
+  var sm = mat(shirtCol == null ? 0x4a5c74 : shirtCol, .84, 0);
+  var hip = new T.Group(); hip.position.y = .9; g.add(hip);
+  box(.52,.6,.3, sm, 0,.3,0, hip);
+  box(.42,.12,.32, M.dark, 0,.02,0, hip, true);
+  box(.16,.1,.16, M.skin, 0,.64,0, hip, true);
+  var headP = new T.Group(); headP.position.set(0,.68,0); hip.add(headP);
+  var head = new T.Mesh(new T.SphereGeometry(.18,22,18), M.skin);
+  head.position.y = .13; head.castShadow = true; headP.add(head);
+  var hair = new T.Mesh(new T.SphereGeometry(.19,22,18,0,6.3,0,1.42), M.hair);
+  hair.position.y = .13; hair.rotation.x = -.2; headP.add(hair);
+  [-.07,.07].forEach(function(ex){
+    var e = new T.Mesh(new T.SphereGeometry(.023,10,8), M.eye);
+    e.position.set(ex,.14,.163); headP.add(e);
+  });
+
+  function seg(w,len,m,parent,x,y){
+    var p = new T.Group(); p.position.set(x||0,y||0,0); parent.add(p);
+    var b = new T.Mesh(new T.BoxGeometry(w,len,w*1.05), m);
+    b.position.y = -len/2; b.castShadow = true; p.add(b);
+    return p;
+  }
+  function leg(x){
+    var t2 = seg(.19,.46,M.dark,hip,x,0);
+    var s2 = seg(.16,.46,M.dark,t2,0,-.46);
+    box(.19,.1,.32, M.dark, 0,-.5,.08, s2, true);
+    return {t:t2, s:s2};
+  }
+  function arm(x){
+    var a = seg(.14,.34,sm,hip,x,.56);
+    var f = seg(.125,.32,sm,a,0,-.34);
+    box(.14,.13,.16, M.skin, 0,-.36,.02, f, true);
+    return {a:a, f:f};
+  }
+  var legL = leg(-.13), legR = leg(.13);
+  var armL = arm(-.32), armR = arm(.32);
+  g.userData = {hip:hip, head:headP, legL:legL, legR:legR, armL:armL, armR:armR, turn:0};
+  return g;
+}
+function poseWalk(p, ph){
+  var u = p.userData, s = Math.sin(ph), c = Math.cos(ph);
+  u.legL.t.rotation.x =  s*.6;  u.legR.t.rotation.x = -s*.6;
+  u.legL.s.rotation.x = Math.max(0,-c)*.75;
+  u.legR.s.rotation.x = Math.max(0, c)*.75;
+  u.armL.a.rotation.x = -s*.46; u.armR.a.rotation.x = s*.46;
+  u.armL.f.rotation.x = -.28;   u.armR.f.rotation.x = -.28;
+  u.hip.position.y = .9 + Math.abs(s)*.04;
+  u.hip.rotation.y = s*.06;
+  u.head.rotation.x = 0;
+}
+function poseSit(p){
+  var u = p.userData;
+  u.legL.t.rotation.x = u.legR.t.rotation.x = -PI/2;
+  u.legL.s.rotation.x = u.legR.s.rotation.x =  PI/2;
+  u.armL.a.rotation.x = -1.15; u.armR.a.rotation.x = -1.15;
+  u.armL.f.rotation.x = 1.05;  u.armR.f.rotation.x = 1.05;
+  u.hip.position.y = .6; u.hip.rotation.y = 0;
+  u.head.rotation.x = .16;
+}
+function poseType(p, t){
+  var u = p.userData;
+  u.armL.f.rotation.x = 1.05 + Math.sin(t*11)*.12;
+  u.armR.f.rotation.x = 1.05 + Math.sin(t*11 + 1.7)*.12;
+  u.head.rotation.x = .16 + Math.sin(t*2.2)*.03;
+}
+function poseStand(p){
+  var u = p.userData;
+  u.legL.t.rotation.x = u.legR.t.rotation.x = 0;
+  u.legL.s.rotation.x = u.legR.s.rotation.x = 0;
+  u.armL.a.rotation.x = u.armR.a.rotation.x = 0;
+  u.armL.f.rotation.x = u.armR.f.rotation.x = -.12;
+  u.hip.position.y = .9; u.hip.rotation.y = 0;
+  u.head.rotation.x = 0;
+}
+
+/* ═════════════════ a desk, a chair, a person: one booth ═════════════════ */
+var booths = [];
+AGENTS.forEach(function(A, i){
+  var x = BX[i], g = new T.Group(); scene.add(g);
+
+  box(2.9,.1,1.0, M.wood, x,.76,DESK_Z, g);
+  box(2.7,.62,.12, M.woodDk, x,.45,DESK_Z-.42, g);
+  box(.92,.68,.84, M.woodDk, x+.95,.38,DESK_Z, g);
+  for(var d=0;d<3;d++) box(.8,.03,.7, M.trim, x+.95,.22+d*.2,DESK_Z-.05, g, true);
+
+  /* monitors, with something on the screens */
+  var st = screenTex(A.col), mons = [];
+  var scrMat = new T.MeshStandardMaterial({map:st.tex, emissiveMap:st.tex,
+    emissive:0xffffff, emissiveIntensity:.85, roughness:.35});
+  [-.72,.72].forEach(function(dx){
+    box(.08,.32,.08, M.metal, x+dx,.93,DESK_Z-.26, g, true);
+    box(.2,.04,.24, M.metal, x+dx,.79,DESK_Z-.26, g, true);
+    var frame = box(1.3,.8,.05, M.dark, x+dx,1.36,DESK_Z-.3, g);
+    frame.rotation.y = -dx*.12;
+    var scr = box(1.2,.7,.02, scrMat, x+dx,1.36,DESK_Z-.275, g, true);
+    scr.rotation.y = -dx*.12;
+    mons.push(scr);
+  });
+
+  /* desk props */
+  box(.86,.035,.28, M.dark, x,.82,DESK_Z+.3, g, true);
+  box(.11,.03,.17, M.dark, x+.62,.82,DESK_Z+.3, g, true);
+  cyl(.075,.065,.16,14, M.paper, x-.95,.86,DESK_Z+.22, g, true);
+  box(.34,.02,.26, M.paper, x-1.15,.79,DESK_Z-.05, g, true).rotation.y = .2;
+  box(.3,.015,.24, M.paper, x-1.12,.81,DESK_Z-.02, g, true).rotation.y = -.12;
+  box(.24,.08,.3, M.dark, x+1.2,.83,DESK_Z-.15, g, true);           /* phone  */
+  /* desk lamp */
+  cyl(.12,.14,.04,14, M.metal, x+1.22,.8,DESK_Z+.35, g, true);
+  cyl(.025,.025,.52,10, M.metal, x+1.22,1.06,DESK_Z+.35, g, true);
+  var shade = cyl(.13,.07,.16,14, mat(0x2a3038,.6,.4,0xffc98a,1.2), x+1.16,1.32,DESK_Z+.3, g, true);
+  shade.rotation.z = .5;
+  var lamp = new T.PointLight(0xffc98a, 6, 4.6, 2);
+  lamp.position.set(x+1.16, 1.2, DESK_Z+.3); scene.add(lamp);
+
+  /* chair — its own group, so it can roll back when he stands */
+  var chair = new T.Group(); chair.position.set(x, 0, SEAT_Z); scene.add(chair);
+  box(.64,.09,.62, M.chair, 0,.5,0, chair);
+  box(.62,.76,.1, M.chair, 0,.9,.3, chair);
+  box(.5,.09,.12, M.chair, 0,.72,.3, chair, true);
+  cyl(.05,.05,.42,10, M.metal, 0,.27,0, chair, true);
+  for(var w=0;w<5;w++){
+    var a2 = w/5*6.283;
+    box(.36,.05,.07, M.chair, Math.cos(a2)*.18,.08,Math.sin(a2)*.18, chair, true).rotation.y = -a2;
+  }
+
+  /* partitions */
+  [-1,1].forEach(function(side){
+    var px = x + side*(BW/2);
+    box(.08,1.06,3.9, M.trim, px,.53,.7, g);
+    box(.05,.8,3.9, M.glass, px,1.46,.7, g, true);
+    box(.11,.08,3.9, M.trim, px,1.88,.7, g, true);
+  });
+  box(BW,.08,.11, M.trim, x,1.88,-1.25, g, true);
+
+  var plate = label(A.name, hex(A.col));
+  plate.position.set(x, 2.52, -1.15); scene.add(plate);
+  var pill = label('Idle', hex(IDLE));
+  pill.scale.set(1.5,.4,1); pill.position.set(x,.16,3.35); scene.add(pill);
+
+  var glow = new T.PointLight(A.col, 0, 7, 2); glow.position.set(x,2.4,.8); scene.add(glow);
+  var pool = new T.Mesh(new T.PlaneGeometry(BW-.3, 4.6),
+    new T.MeshBasicMaterial({color:A.col, transparent:true, opacity:0,
+      blending:T.AdditiveBlending, depthWrite:false}));
+  pool.rotation.x = -PI/2; pool.position.set(x,.02,.8); scene.add(pool);
+
+  var person = makePerson(SHIRTS[i % SHIRTS.length]);
+  person.position.set(x, 0, SEAT_Z);
+  person.rotation.y = PI;
+  poseSit(person);
+  scene.add(person);
+
+  booths.push({a:A, x:x, mons:mons, scr:scrMat, st:st, plate:plate, pill:pill, glow:glow,
+               pool:pool, chair:chair, person:person, state:'idle',
+               seat:new T.Vector3(x, 0, SEAT_Z), scroll:0});
+});
+
+/* ═════════════════ the manager ═════════════════ */
+var MGR = (function(){
+  box(5.4,.12,1.6, M.wood, 0,.78,MGR_Z);
+  box(5.2,.66,.14, M.woodDk, 0,.45,MGR_Z+.66);
+  box(1.1,.66,1.3, M.woodDk, -2.0,.4,MGR_Z, null, true);
+  box(1.1,.66,1.3, M.woodDk,  2.0,.4,MGR_Z, null, true);
+  var mst = screenTex(0x38c9f5);
+  var msc = new T.MeshStandardMaterial({map:mst.tex, emissiveMap:mst.tex,
+    emissive:0xffffff, emissiveIntensity:.8, roughness:.35});
+  var frame = box(1.7,1.0,.06, M.dark, -1.5,1.36,MGR_Z-.2);
+  frame.rotation.y = .34;
+  var sc = box(1.58,.9,.02, msc, -1.48,1.36,MGR_Z-.17, null, true);
+  sc.rotation.y = .34;
+  box(.9,.04,.3, M.dark, .3,.86,MGR_Z-.05, null, true);
+  cyl(.08,.07,.17,14, M.paper, 1.5,.88,MGR_Z-.1, null, true);
+  box(.36,.05,.28, M.paper, 1.0,.82,MGR_Z+.25, null, true);
+
+  var chair = new T.Group(); chair.position.set(0,0,MGR_Z-1.15); scene.add(chair);
+  box(.72,.1,.68, M.chair, 0,.52,0, chair);
+  box(.7,.98,.11, M.chair, 0,1.02,-.32, chair);
+  cyl(.055,.055,.44,10, M.metal, 0,.28,0, chair, true);
+
+  var m = makePerson(0x27354a);
+  m.position.set(0,0,MGR_Z-1.15);
+  poseSit(m);
+  scene.add(m);
+
+  /* the wall screen behind him */
+  box(7.6,2.6,.14, M.dark, 0,3.0,-RD/2+.32, null, true);
+  var wst = screenTex(0x38c9f5);
+  var wsc = new T.MeshStandardMaterial({map:wst.tex, emissiveMap:wst.tex,
+    emissive:0xffffff, emissiveIntensity:.7, roughness:.4});
+  box(7.2,2.24,.04, wsc, 0,3.0,-RD/2+.4, null, true);
+
+  var plate = label('MANAGER', '#38c9f5');
+  plate.scale.set(2.8,.74,1); plate.position.set(0,2.4,MGR_Z-.2); scene.add(plate);
+  var ml = new T.PointLight(0x38c9f5, 8, 13, 2); ml.position.set(0,3,MGR_Z+.7); scene.add(ml);
+  return {person:m, st:wst, dst:mst, scroll:0};
+})();
+
+/* the packet that changes hands */
+var packet = new T.Group(); scene.add(packet);
+box(.34,.24,.1, mat(0x14382a,.4,.25,0x39e08a,1.6), 0,0,0, packet, true);
+box(.36,.05,.12, mat(0x0d2a1f,.4,.2,0x8ff0c0,1.8), 0,.12,0, packet, true);
+packet.visible = false;
+
+/* the ring the manager rings */
+var ring = new T.Mesh(new T.RingGeometry(.4,.54,36),
+  new T.MeshBasicMaterial({color:0x38c9f5, transparent:true, opacity:0,
+    side:T.DoubleSide, depthWrite:false}));
+ring.rotation.x = -PI/2; ring.position.y = .05; scene.add(ring);
+var ringT = -1;
+
+var walkLight = new T.PointLight(0x9fe8ff, 0, 7, 2);
+walkLight.position.set(0,2,0); scene.add(walkLight);
+
+/* ═════════════════ the story ═════════════════ */
+var SPEED = 3.3, job = null, story = [], si = 0, stepT = 0;
+
+function pathOut(b){
+  var sx = b.x + (b.x < 0 ? 1.6 : -1.6);
+  return [b.seat.clone(),
+          new T.Vector3(sx, 0, SEAT_Z + .25),
+          new T.Vector3(sx, 0, AISLE_Z),
+          new T.Vector3(0,  0, AISLE_Z),
+          new T.Vector3(0,  0, MGR_Z + 2.0)];
+}
+function pathBack(b){ return pathOut(b).slice().reverse(); }
+
+function setState(b, s){
+  b.state = s;
+  var col = s === 'working' ? GREEN : s === 'review' ? AMBER : IDLE;
+  b.pill.userData.paint(s === 'working' ? 'Working' : s === 'review' ? 'Review' : 'Idle',
+                        hex(col), s !== 'idle');
+  b.plate.userData.paint(b.a.name, s === 'idle' ? hex(b.a.col) : hex(col), s !== 'idle');
+  b.glow.color.setHex(col);
+  b.glow.intensity = s === 'idle' ? 0 : 10;
+  b.pool.material.color.setHex(col);
+  b.pool.material.opacity = s === 'idle' ? 0 : .17;
+  paintRoster();
+}
+function standUp(b){
+  poseStand(b.person);
+  tween(b.chair.position, 'z', SEAT_Z + .62, .5);
+  tween(b.chair.rotation, 'y', rnd(-.5,.5), .5);
+}
+function sitDown(b){
+  poseSit(b.person);
+  b.person.rotation.y = PI;
+  b.person.position.copy(b.seat);
+  tween(b.chair.position, 'z', SEAT_Z, .5);
+  tween(b.chair.rotation, 'y', 0, .5);
+}
+function mgrGesture(){
+  tween(MGR.person.userData.armR.a.rotation, 'x', -1.9, .35);
+  tween(MGR.person.userData.armR.a.rotation, 'x', -1.15, .4, .5);
+}
+
+function beginJob(){
+  var i = Math.floor(Math.random()*booths.length), b = booths[i];
+  job = {b:b, task:TASKS[i], flow:0};
+  story = [
+    {t:1.3, flow:0, say:'Naya request aaya &mdash; manager <b>' + b.a.name + ' Agent</b> ko bula raha hai',
+     enter:function(){
+       ring.position.set(b.x, .05, SEAT_Z); ringT = 0; mgrGesture();
+     }},
+    {walk:pathOut(b), flow:1, say:b.a.name + ' Agent manager ke desk par ja raha hai',
+     enter:function(){ standUp(b); }},
+    {t:1.5, flow:1, say:'Manager kaam de raha hai &mdash; <b>' + job.task + '</b>',
+     enter:function(){
+       packet.visible = true;
+       packet.position.set(.6, 1.0, MGR_Z + .4);
+       tween(packet.position, 'x', 0, .7, .25);
+       tween(packet.position, 'z', MGR_Z + 1.8, .7, .25);
+       tween(packet.position, 'y', 1.15, .35, .25);
+       tween(packet.position, 'y', 1.0, .35, .6);
+       mgrGesture();
+     }},
+    {walk:pathBack(b), flow:1, say:b.a.name + ' Agent kaam lekar apni desk par ja raha hai'},
+    {t:3.6, flow:2, say:'<b>' + b.a.name + ' Agent</b> kaam kar raha hai&hellip;',
+     enter:function(){ sitDown(b); packet.visible = false; setState(b, 'working'); }},
+    {walk:pathOut(b), flow:3, say:b.a.name + ' Agent kaam jama karne ja raha hai',
+     enter:function(){ standUp(b); packet.visible = true; setState(b, 'review'); }},
+    {t:1.5, flow:3, say:'Manager result check kar raha hai',
+     enter:function(){
+       tween(packet.position, 'z', MGR_Z + .6, .6);
+       tween(packet.position, 'y', .95, .6);
+       mgrGesture();
+     }},
+    {walk:pathBack(b), flow:4, say:b.a.name + ' Agent wapas apni desk par',
+     enter:function(){ packet.visible = false; }},
+    {t:1.6, flow:4, say:'Response bhej diya gaya &mdash; office phir se shaant',
+     enter:function(){ sitDown(b); setState(b, 'idle'); }}
+  ];
+  si = -1; nextStep();
+  var d = new URLSearchParams(location.search), js = +d.get('step');
+  if(js){ while(si < js) nextStep(); stepT = (+d.get('at') || 0) * story[si].dur; }
+}
+function nextStep(){
+  si++;
+  if(si >= story.length){ job = null; paintFlow(-1); setTimeout(beginJob, 1000); return; }
+  var s = story[si];
+  stepT = 0;
+  if(s.walk){
+    s.len = 0;
+    for(var i=1;i<s.walk.length;i++) s.len += s.walk[i].distanceTo(s.walk[i-1]);
+    s.dur = s.len / SPEED;
+  } else s.dur = s.t;
+  if(s.enter) s.enter();
+  q('stepTxt').innerHTML = s.say;
+  paintFlow(s.flow);
+}
+function walkAt(s, u){
+  var want = u*s.len, acc = 0;
+  for(var i=1;i<s.walk.length;i++){
+    var a = s.walk[i-1], b = s.walk[i], d = a.distanceTo(b);
+    if(acc + d >= want || i === s.walk.length-1){
+      var f = d ? (want-acc)/d : 0;
+      f = Math.max(0, Math.min(1, f));
+      return {p:a.clone().lerp(b, f), dir:b.clone().sub(a)};
+    }
+    acc += d;
+  }
+}
+
+/* ═════════════════ HUD ═════════════════ */
+function paintFlow(cur){
+  q('flow').innerHTML = FLOW.map(function(f, i){
+    var cls = cur < 0 ? '' : i < cur ? 'done' : i === cur ? 'on' : '';
+    return '<div class="fs ' + cls + '"><i>' + (i+1) + '</i><span>' + f + '</span></div>';
+  }).join('');
+}
+function paintRoster(){
+  q('roster').innerHTML = booths.map(function(b){
+    var col = b.state === 'working' ? '#2ed47f' : b.state === 'review' ? '#f0a93a' : '#9aa8b4';
+    var nm = b.a.name.charAt(0) + b.a.name.slice(1).toLowerCase();
+    return '<div class="rrow"><i class="d" style="background:' + col + '"></i>'
+      + '<span class="nm">' + nm + ' Agent</span>'
+      + '<span class="st" style="color:' + col + '">'
+      + (b.state === 'idle' ? 'Idle' : b.state === 'working' ? 'Working' : 'Review')
+      + '</span></div>';
+  }).join('');
+}
+paintFlow(-1); paintRoster();
+
+/* ═════════════════ camera controls ═════════════════ */
+var follow = true, drag = null;
+function setFollow(on){ follow = on; q('bFollow').classList.toggle('on', on); }
+q('bFollow').onclick = function(){ setFollow(!follow); };
+q('bTop').onclick = function(){
+  setFollow(false);
+  camGoal = {az:0, el:1.15, dist:26, tx:0, ty:0, tz:0};
+};
+q('bReset').onclick = function(){ setFollow(true); camGoal = Object.assign({}, HOME); };
+
+renderer.domElement.addEventListener('pointerdown', function(e){
+  drag = {x:e.clientX, y:e.clientY, az:cam.az, el:cam.el};
+  setFollow(false);
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', function(e){
+  if(!drag) return;
+  camGoal.az = cam.az = drag.az - (e.clientX - drag.x)*.0042;
+  camGoal.el = cam.el = Math.max(.14, Math.min(1.35, drag.el + (e.clientY - drag.y)*.0034));
+});
+addEventListener('pointerup', function(){ drag = null; });
+renderer.domElement.addEventListener('wheel', function(e){
+  e.preventDefault();
+  camGoal.dist = cam.dist = Math.max(9, Math.min(44, cam.dist + e.deltaY*.022));
+}, {passive:false});
+
+/* ═════════════════ run ═════════════════ */
+var clock = new T.Clock(), drift = 0, shown = false, walkPhase = 0;
+function frame(){
+  requestAnimationFrame(frame);
+  var dt = Math.min(.05, clock.getDelta()), now = clock.elapsedTime;
+  stepTweens(dt);
+
+  if(job){
+    var s = story[si];
+    stepT += dt;
+    var u = Math.min(1, stepT/s.dur);
+    if(s.walk){
+      var e = u < .5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;   /* ease in, ease out */
+      var w = walkAt(s, e), p = job.b.person;
+      var moved = p.position.distanceTo(w.p);
+      p.position.copy(w.p);
+      walkPhase += moved * 2.9;
+      if(w.dir.lengthSq() > .0001){
+        var want = Math.atan2(w.dir.x, w.dir.z), d2 = want - p.rotation.y;
+        while(d2 >  PI) d2 -= 2*PI;
+        while(d2 < -PI) d2 += 2*PI;
+        p.rotation.y += d2 * Math.min(1, dt*9);
+      }
+      poseWalk(p, walkPhase);
+      walkLight.color.setHex(job.b.state === 'idle' ? job.b.a.col : 0x39e08a);
+      walkLight.intensity = 8;
+      walkLight.position.set(w.p.x, 2.1, w.p.z);
+      if(packet.visible && !tweens.length){
+        packet.position.set(w.p.x + Math.sin(p.rotation.y)*.3, 1.02,
+                            w.p.z + Math.cos(p.rotation.y)*.3);
+      }
+    } else {
+      walkLight.intensity = 0;
+      if(story[si].flow === 2) poseType(job.b.person, now);
+    }
+    packet.rotation.y = now*1.6;
+    q('stepBar').style.width = Math.round(u*100) + '%';
+    if(u >= 1) nextStep();
+  } else walkLight.intensity = 0;
+
+  /* the call ring */
+  if(ringT >= 0){
+    ringT += dt;
+    var k = ringT/1.2;
+    ring.scale.setScalar(1 + k*3.6);
+    ring.material.opacity = Math.max(0, .8 - k);
+    if(k >= 1) ringT = -1;
+  }
+
+  /* screens scroll, racks blink */
+  if(Math.floor(now*4) !== Math.floor((now-dt)*4)){
+    booths.forEach(function(b){
+      b.scroll++;
+      b.st.paint(hex(b.state === 'idle' ? b.a.col : b.state === 'working' ? GREEN : AMBER),
+                 b.scroll, b.state !== 'idle');
+    });
+    MGR.scroll++;
+    MGR.st.paint('#38c9f5', MGR.scroll, false);
+    MGR.dst.paint('#38c9f5', MGR.scroll, false);
+  }
+  rackLeds.forEach(function(l){
+    l.m.emissiveIntensity = 1.2 + Math.sin(now*3.4 + l.o)*1.1;
+  });
+
+  /* the camera leans toward whatever is happening */
+  if(follow && job){
+    var b = job.b, s2 = story[si];
+    camGoal.tx = (s2 && s2.walk) ? (b.person.position.x*.3) : (b.x*.34);
+    camGoal.tz = -.4; camGoal.dist = 23; camGoal.el = .49;
+    camGoal.az = camGoal.tx * .005;
+  } else if(follow){
+    camGoal.tx = 0; camGoal.dist = HOME.dist; camGoal.el = HOME.el; camGoal.az = 0;
+  }
+  ['az','el','dist','tx','ty','tz'].forEach(function(k){
+    cam[k] += (camGoal[k] - cam[k]) * Math.min(1, dt*1.6);
+  });
+  if(!drag && !follow){ drift += dt; cam.az += Math.sin(drift*.12)*.0003; }
+
+  placeCamera();
+  renderer.render(scene, camera);
+  if(!shown){ shown = true; q('load').classList.add('gone'); }
+}
+resize(); placeCamera(); frame();
+setTimeout(beginJob, 1000);
+})();
+</script>

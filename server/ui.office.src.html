@@ -1,0 +1,923 @@
+<title>AI Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --bg:#050a11; --panel:#0a1220; --panel2:#0c1728; --line:#182a3e; --line2:#22384f;
+  --fg:#e6f0fa; --mid:#a8bccd; --dim:#6f8598;
+  --cy:#38c9f5; --green:#2ed47f; --amber:#f0a93a; --red:#f2453d; --grey:#9aa8b4;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);
+  font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
+
+/* ---------- shell ---------- */
+#dash{height:100dvh;display:grid;gap:8px;padding:8px;
+  grid-template-columns:21.4% 1fr;
+  grid-template-rows:1fr 22.4% 11.8%;
+  grid-template-areas:"left office" "left bottom" "strip strip";}
+.col{grid-area:left;display:flex;flex-direction:column;gap:8px;min-height:0}
+.officeWrap{grid-area:office;min-height:0}
+.bottom{grid-area:bottom;display:grid;grid-template-columns:1.16fr 1fr 1.08fr;gap:8px;min-height:0}
+.strip{grid-area:strip;display:grid;grid-template-columns:1.5fr .84fr .66fr 1.28fr;gap:8px;min-height:0}
+
+/* ---------- panel ---------- */
+.p{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:9px;
+  display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.ph{display:flex;align-items:center;gap:8px;padding:9px 12px 7px;flex:none}
+.ph h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.055em;color:#dbe9f6;
+  text-transform:uppercase;white-space:nowrap}
+.ph h2.g{color:var(--green)} .ph h2.r{color:var(--red)}
+.ph .sp{flex:1}
+.pb{padding:0 12px 11px;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1;overflow:hidden}
+
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--green);font-weight:500}
+.d{width:8px;height:8px;border-radius:50%;flex:none}
+.d.pulse{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 currentColor}50%{opacity:.55;box-shadow:0 0 0 4px transparent}}
+
+/* ---------- 1. live office overview ---------- */
+.thumb{position:relative;border-radius:6px;overflow:hidden;border:1px solid #16283a;cursor:pointer;
+  background:#08111c;flex:none}
+.thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.thumb .glowdot{position:absolute;border-radius:50%;filter:blur(5px);pointer-events:none;opacity:0;
+  transition:opacity .4s}
+.thumb:hover{border-color:#2b4c6b}
+.barRow{display:flex;align-items:baseline;gap:8px;font-size:12.5px;color:var(--mid)}
+.barRow b{margin-left:auto;color:#fff;font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+.bar{height:7px;border-radius:4px;background:#152437;overflow:hidden;flex:none}
+.bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#1fae63,#39e08a);
+  transition:width .45s ease}
+.openLine{text-align:center;font-size:12.5px;color:#c2d5e6;padding:7px 0 1px;cursor:pointer;
+  border-top:1px solid #142234}
+.openLine:hover{color:#fff}
+.openLine span{margin-left:6px;color:var(--cy)}
+
+/* ---------- 2. flow ---------- */
+.flow{display:flex;flex-direction:column;gap:0;flex:1;min-height:0;justify-content:space-between}
+.fstep{display:flex;align-items:flex-start;gap:10px;position:relative;padding:2px 0}
+.fstep .n{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font-size:11px;font-weight:600;background:#132132;color:#8fa6ba;border:1px solid #24384c;
+  position:relative;z-index:1;transition:.3s}
+.fstep .tx{flex:1;min-width:0}
+.fstep .tx b{display:block;font-size:12.5px;font-weight:500;color:#cddced;line-height:1.25}
+.fstep .tx span{display:block;font-size:11.5px;color:var(--dim);line-height:1.3}
+.fstep .tm{font-size:11.5px;color:#8fa2b3;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:2px}
+.fstep::before{content:'';position:absolute;left:11px;top:22px;bottom:-4px;width:1px;background:#1e3145}
+.fstep:last-child::before{display:none}
+.fstep.done .n{background:#16283a;color:#bcd0e2;border-color:#2c4258}
+.fstep.now .n{background:rgba(46,212,127,.16);color:#5ef0a4;border-color:var(--green);
+  box-shadow:0 0 12px rgba(46,212,127,.45)}
+.fstep.now .tx b{color:var(--green)}
+.fstep.fail .n{background:rgba(242,69,61,.16);color:#ff8e88;border-color:var(--red);
+  box-shadow:0 0 12px rgba(242,69,61,.45)}
+.fstep.fail .tx b{color:#ff8e88}
+
+/* ---------- 3. employees ---------- */
+.emp{display:flex;flex-direction:column;flex:1;min-height:0;justify-content:space-around}
+.erow{display:flex;align-items:center;gap:9px;font-size:12.5px;padding:1px 0}
+.erow .ic{width:19px;height:19px;border-radius:4px;flex:none;display:grid;place-items:center;
+  background:#122032;border:1px solid #22364a}
+.erow .ic svg{width:13px;height:13px;stroke-width:1.7;fill:none;stroke:currentColor}
+.erow .nm{flex:1;color:#cbdaea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.erow .st{color:var(--dim);font-size:12px}
+.erow.working .st{color:var(--green)} .erow.review .st{color:var(--amber)}
+.erow.failed .st{color:var(--red)}
+
+/* ---------- 4. device floors ---------- */
+.dev{display:flex;align-items:center;gap:9px;padding:4px 7px;border-radius:6px;cursor:pointer;
+  border:1px solid transparent}
+.dev:hover{background:#0e1c2d}
+.dev.on{background:#0c1e30;border-color:#2b6f96}
+.dev img{width:40px;height:27px;border-radius:4px;object-fit:cover;flex:none;border:1px solid #1d3247}
+.dev .nm{font-size:12.5px;color:#cbdaea;line-height:1.3}
+.dev.on .nm{color:var(--cy)}
+.dev .sk{font-size:11.5px;color:var(--dim)}
+.dev.off{opacity:.55}
+.addDev{margin-top:2px;width:100%;padding:6px;border-radius:6px;background:transparent;
+  border:1px dashed #2a4058;color:#93a8bb;font:inherit;font-size:12px;cursor:pointer}
+.addDev:hover{border-color:#3a5c7c;color:#cfe0ee}
+
+/* ---------- office full view ---------- */
+.legend{display:flex;gap:14px;align-items:center}
+.lg{display:flex;align-items:center;gap:6px;font-size:12px;color:#b9cadb}
+.art{position:relative;flex:1;min-height:0;border-radius:6px;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;background:#060c14}
+.artIn{position:relative;line-height:0}
+.artIn img{display:block;max-width:100%;max-height:100%;width:auto;height:auto}
+.ov{position:absolute;inset:0;pointer-events:none}
+.artIn{isolation:isolate}
+.cube{position:absolute;border-radius:5px;mix-blend-mode:color;opacity:0;transition:opacity .55s;
+  -webkit-mask-image:radial-gradient(ellipse 76% 74% at 50% 46%,#000 58%,rgba(0,0,0,.6) 84%,transparent 100%);
+  mask-image:radial-gradient(ellipse 76% 74% at 50% 46%,#000 58%,rgba(0,0,0,.6) 84%,transparent 100%)}
+.cubeGlow{position:absolute;border-radius:6px;mix-blend-mode:screen;opacity:0;transition:opacity .55s}
+.cubeLine{position:absolute;border-radius:6px;opacity:0;transition:opacity .55s}
+.pill{position:absolute;transform:translate(-50%,-50%);border-radius:5px;
+  padding:3px 10px;font-size:calc(4px + .55vw);font-weight:500;line-height:1.15;white-space:nowrap;
+  background:rgba(9,16,25,.94);border:1px solid #4a5a68;color:#dbe6f0;
+  box-shadow:0 1px 6px rgba(0,0,0,.6);transition:.3s}
+.pill.working{background:rgba(10,42,26,.94);border-color:var(--green);color:#5ef0a4}
+.pill.review{background:rgba(46,32,8,.94);border-color:var(--amber);color:#ffc76b}
+.pill.failed{background:rgba(48,12,10,.94);border-color:var(--red);color:#ff8e88}
+.call{position:absolute;border-radius:8px;transition:box-shadow .4s, background .4s}
+.call.hot{box-shadow:0 0 0 1px currentColor,0 0 22px 2px currentColor}
+.mgr{position:absolute;border-radius:50%;opacity:0;transition:opacity .5s;mix-blend-mode:screen;
+  background:radial-gradient(closest-side,rgba(255,200,90,.45),transparent 70%)}
+svg.paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg.paths polyline{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .3s}
+svg.paths polyline.hot{opacity:1;animation:march 1s linear infinite}
+@keyframes march{to{stroke-dashoffset:-24}}
+
+/* ---------- bottom trio ---------- */
+.shot{position:relative;border-radius:6px;overflow:hidden;border:1px solid #14263a;flex:none;
+  background:#070e18}
+.shot img{display:block;width:100%;height:100%;object-fit:cover;transition:filter .5s}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:9px;flex:1;min-height:0}
+.side{border:1px solid #17293c;border-radius:6px;background:#0a1626;padding:8px 10px;
+  display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-height:0}
+.side .k{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#7f94a7}
+.side .v{font-size:12.5px;color:#dae7f3;line-height:1.3}
+.side .v.g{color:var(--green)} .side .v.r{color:var(--red)} .side .v.a{color:var(--amber)}
+.side .mono{font-variant-numeric:tabular-nums}
+.pbar{display:flex;align-items:center;gap:7px}
+.pbar .bar{flex:1;height:5px}
+.pbar b{font-size:12px;color:#dae7f3;font-variant-numeric:tabular-nums}
+.beat{width:34px;height:12px}
+.beat path{fill:none;stroke:var(--green);stroke-width:1.6}
+.p.gr{border-color:rgba(46,212,127,.42);box-shadow:inset 0 0 26px rgba(46,212,127,.06)}
+.p.rd{border-color:rgba(242,69,61,.45);box-shadow:inset 0 0 26px rgba(242,69,61,.07)}
+#fvShot{overflow:hidden;border:1px solid #14263a}
+#fvShot .artIn{width:100%}
+#fvShot img{width:100%;height:auto;max-width:none;max-height:none}
+.fvBadge{position:absolute;border-radius:4px;display:grid;place-items:center;
+  font-size:8px;font-weight:600;letter-spacing:.03em;color:#cfe2f2;background:rgba(9,17,27,.95);
+  border:1px solid #2b4157;transition:.4s;overflow:hidden}
+.fvBadge.working{color:#5ef0a4;border-color:var(--green);background:rgba(8,32,20,.95)}
+.fvBadge.review{color:#ffc76b;border-color:var(--amber);background:rgba(34,24,6,.95)}
+.fvBadge.failed{color:#ff8e88;border-color:var(--red);background:rgba(36,10,9,.95)}
+
+/* ---------- strip ---------- */
+.strip .pb{gap:4px;justify-content:center;padding-bottom:9px}
+.hiw{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px}
+.hiw div{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:#c0d2e3;line-height:1.32}
+.hiw i{width:17px;height:17px;margin-top:1px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font-size:10px;font-style:normal;background:#12202f;border:1px solid #26394d;color:#93a9bc}
+.match{display:flex;gap:11px;align-items:center}
+.match .puz{width:34px;height:34px;flex:none}
+.match p{margin:0;font-size:12px;color:#c0d2e3;line-height:1.45}
+.colors{display:grid;grid-template-columns:auto auto 1fr;gap:2px 10px;font-size:12px;align-items:center}
+.colors span:nth-child(3n+2){color:#5d7285}
+.ex{display:flex;flex-direction:column;gap:3px}
+.ex div{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#c0d2e3;line-height:1.3}
+.ex .ic{width:16px;height:16px;flex:none;opacity:.85}
+.ex .ic svg{width:16px;height:16px;fill:none;stroke-width:1.6;stroke:#8fa4b7}
+#ask{flex:1;background:transparent;border:0;outline:0;color:#dce9f6;font:inherit;font-size:12px;
+  border-bottom:1px dashed #2a4058;padding:1px 2px;min-width:0}
+#ask::placeholder{color:#5f7286}
+#ask:focus{border-bottom-color:var(--cy)}
+
+/* ---------- fullscreen office ---------- */
+#full{position:fixed;inset:0;z-index:50;background:rgba(3,7,12,.96);display:none;
+  padding:14px;flex-direction:column;gap:10px}
+#full.show{display:flex}
+#full .p{flex:1}
+.xbtn{width:26px;height:26px;border-radius:6px;background:#122032;border:1px solid #24384c;
+  color:#b9cadb;font:inherit;font-size:15px;line-height:1;cursor:pointer;flex:none}
+.xbtn:hover{color:#fff;border-color:#3a5c7c}
+
+@media (max-width:1100px){
+  body{overflow:auto}
+  #dash{height:auto;grid-template-columns:1fr;
+    grid-template-rows:auto auto auto auto;
+    grid-template-areas:"office" "left" "bottom" "strip"}
+  .bottom{grid-template-columns:1fr}
+  .strip{grid-template-columns:1fr 1fr}
+  .art{min-height:46vw}
+  .pill{font-size:9px}
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-files" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.2h7A1.5 1.5 0 0 1 19 9.7v7.8A1.5 1.5 0 0 1 17.5 19h-13A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+<symbol id="i-system" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></symbol>
+<symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.6 3 14.4 0 18M12 3c-3 3.6-3 14.4 0 18"/></symbol>
+<symbol id="i-time" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 1 0-12 0c0 5-2 6.5-2 6.5h16s-2-1.5-2-6.5"/><path d="M10.3 19a2 2 0 0 0 3.4 0"/></symbol>
+<symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></symbol>
+<symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 4.2A2.7 2.7 0 0 0 6.8 7a2.6 2.6 0 0 0-1.6 4.5A2.7 2.7 0 0 0 6 16.4a2.7 2.7 0 0 0 3.5 3.2V4.2zM14.5 4.2A2.7 2.7 0 0 1 17.2 7a2.6 2.6 0 0 1 1.6 4.5 2.7 2.7 0 0 1-.8 4.9 2.7 2.7 0 0 1-3.5 3.2V4.2z"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="1.6"/><rect x="3.5" y="14" width="17" height="6" rx="1.6"/><path d="M7 7h.01M7 17h.01"/></symbol>
+</defs></svg>
+
+<div id="dash">
+
+  <!-- ══════════ LEFT COLUMN ══════════ -->
+  <div class="col">
+
+    <div class="p" style="flex:0 0 auto">
+      <div class="ph"><h2>Live Office (Overview)</h2><span class="sp"></span>
+        <span class="live"><i class="d pulse" id="liveDot" style="background:#2ed47f;color:#2ed47f"></i><span id="liveTxt">Live</span></span></div>
+      <div class="pb">
+        <div class="thumb" id="thumb" title="click to open full office">
+          <img src="__IMG_OVERVIEW__" alt="office overview">
+          <div class="glowdot" id="thumbGlow"></div>
+        </div>
+        <div class="barRow"><span id="taskLbl">Task in Progress</span><b id="taskPct">0%</b></div>
+        <div class="bar"><i id="taskBar" style="width:0"></i></div>
+        <div class="openLine" id="openFull">Click to open full office <span>&rarr;</span></div>
+      </div>
+    </div>
+
+    <div class="p" style="flex:1.1 1 0">
+      <div class="ph"><h2>Flow (Live)</h2></div>
+      <div class="pb"><div class="flow" id="flow"></div></div>
+    </div>
+
+    <div class="p" style="flex:.92 1 0">
+      <div class="ph"><h2>Employees (Agents)</h2></div>
+      <div class="pb"><div class="emp" id="emp"></div></div>
+    </div>
+
+    <div class="p" style="flex:1 1 0">
+      <div class="ph"><h2>Office &ndash; Device Floors (by Devices)</h2></div>
+      <div class="pb" style="gap:3px;overflow:auto">
+        <div id="devs"></div>
+        <button class="addDev" id="addDev">+ Add Device / Floor</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════ OFFICE FULL VIEW ══════════ -->
+  <div class="officeWrap">
+    <div class="p" id="officePanel">
+      <div class="ph"><h2 id="officeTitle">Office &ndash; Full View</h2><span class="sp"></span>
+        <div class="legend">
+          <span class="lg"><i class="d" style="background:#9aa8b4"></i>Idle</span>
+          <span class="lg"><i class="d" style="background:#2ed47f"></i>Working</span>
+          <span class="lg"><i class="d" style="background:#f0a93a"></i>Review</span>
+          <span class="lg"><i class="d" style="background:#f2453d"></i>Failed</span>
+        </div>
+      </div>
+      <div class="pb" style="padding-bottom:8px">
+        <div class="art" id="art">
+          <div class="artIn" id="artIn">
+            <img src="__IMG_OFFICE__" alt="AI office full view" id="officeImg">
+            <div class="ov" id="ov">
+              <svg class="paths" viewBox="0 0 1185 628" preserveAspectRatio="none">
+                <polyline id="pa1" points="148,84 148,139 413,139" stroke="#38c9f5" stroke-width="4" stroke-dasharray="7 5"/>
+                <polyline id="pa2" points="503,194 503,259" stroke="#2ed47f" stroke-width="4" stroke-dasharray="7 5"/>
+                <polyline id="pa4" points="768,139 610,139" stroke="#f0a93a" stroke-width="4" stroke-dasharray="7 5"/>
+                <polyline id="pa5" points="888,264 888,94 1033,94" stroke="#38c9f5" stroke-width="4" stroke-dasharray="7 5"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ BOTTOM TRIO ══════════ -->
+  <div class="bottom">
+
+    <div class="p">
+      <div class="ph"><h2 id="fvTitle">Mac mini &ndash; Floor View (Isometric)</h2></div>
+      <div class="pb" style="padding-bottom:10px">
+        <div class="art" id="fvShot" style="flex:1">
+          <div class="artIn">
+            <img src="__IMG_FLOORVIEW__" alt="floor view">
+            <div class="ov" id="fvOv"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="p" id="workPanel">
+      <div class="ph"><h2 class="g" id="workTitle">System Agent &ndash; Working</h2></div>
+      <div class="pb" style="padding-bottom:10px">
+        <div class="duo">
+          <div class="shot"><img src="__IMG_WORKING__" alt="agent working" id="workImg"></div>
+          <div class="side">
+            <div><div class="k">Current Task</div><div class="v" id="workTask">&mdash;</div></div>
+            <div><div class="k">Progress</div>
+              <div class="pbar"><span class="bar" style="flex:1"><i id="workBar" style="width:0"></i></span><b id="workPct">0%</b></div></div>
+            <div><div class="k">Time Elapsed</div><div class="v mono" id="workTime">00:00:00</div></div>
+            <div><div class="k">Status</div>
+              <div style="display:flex;align-items:center;gap:7px">
+                <span class="v g" id="workStatus">Idle</span>
+                <svg class="beat" viewBox="0 0 34 12"><path id="beatPath" d="M0 6h7l2-4 3 8 2.5-4H34"/></svg>
+              </div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="p" id="failPanel">
+      <div class="ph"><h2 class="r" id="failTitle">Web Agent &ndash; Failed</h2></div>
+      <div class="pb" style="padding-bottom:10px">
+        <div class="duo">
+          <div class="shot"><img src="__IMG_FAILED__" alt="agent failed" id="failImg"></div>
+          <div class="side">
+            <div><div class="k" style="color:#e06d66">Error</div><div class="v" id="failErr">&mdash;</div></div>
+            <div><div class="k" style="color:#e06d66">Reason</div><div class="v" id="failWhy">&mdash;</div></div>
+            <div><div class="k" style="color:#e06d66">Time Elapsed</div><div class="v mono" id="failTime">&mdash;</div></div>
+            <div><div class="k" style="color:#e06d66">Status</div><div class="v r" id="failStatus">&mdash;</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════ BOTTOM STRIP ══════════ -->
+  <div class="strip">
+
+    <div class="p"><div class="ph"><h2>How It Works</h2></div>
+      <div class="pb"><div class="hiw">
+        <div><i>1</i>You send a request</div>
+        <div><i>4</i>Completed work returns to manager</div>
+        <div><i>2</i>Manager (Brain) plans &amp; assigns</div>
+        <div><i>5</i>Manager sends final response via Main Server</div>
+        <div><i>3</i>Best matching employee works</div>
+      </div></div></div>
+
+    <div class="p"><div class="ph"><h2 style="color:var(--cy)">Matching by Skill</h2></div>
+      <div class="pb"><div class="match">
+        <svg class="puz" viewBox="0 0 40 40" fill="none">
+          <path d="M4 6h11v3.4a3.1 3.1 0 1 1 0 6.2V19H4z" fill="#16324e" stroke="#38c9f5" stroke-width="1.5"/>
+          <path d="M36 21H25v-3.4a3.1 3.1 0 1 0 0-6.2V8h11z" fill="#4a1418" stroke="#f2453d" stroke-width="1.5"/>
+          <path d="M4 23h11v3.4a3.1 3.1 0 1 1 0 6.2V36H4z" fill="#123a2a" stroke="#2ed47f" stroke-width="1.5"/>
+          <path d="M36 36H25v-3.4a3.1 3.1 0 1 0 0-6.2V23h11z" fill="#3a2c0c" stroke="#f0a93a" stroke-width="1.5"/>
+        </svg>
+        <p>Manager matches the task with the best skill (employee).<br>
+           Wrong match or error = Failed (<span style="color:var(--red)">Red</span>).</p>
+      </div></div></div>
+
+    <div class="p"><div class="ph"><h2>Status Colors</h2></div>
+      <div class="pb"><div class="colors">
+        <span style="color:var(--grey)">Idle</span><span>&ndash;</span><span style="color:var(--grey)">Gray</span>
+        <span style="color:var(--green)">Working</span><span>&ndash;</span><span style="color:var(--green)">Green</span>
+        <span style="color:var(--amber)">Review</span><span>&ndash;</span><span style="color:var(--amber)">Orange</span>
+        <span style="color:var(--red)">Failed</span><span>&ndash;</span><span style="color:var(--red)">Red</span>
+      </div></div></div>
+
+    <div class="p"><div class="ph"><h2 id="exTitle">Live Request</h2></div>
+      <div class="pb"><div class="ex">
+        <div><span class="ic"><svg><use href="#i-user"/></svg></span>
+          <span style="color:#8fa4b7">You:</span>
+          <input id="ask" autocomplete="off" spellcheck="false" placeholder="&ldquo;downloads mein kya hai&rdquo; &mdash; likho aur Enter dabao">
+        </div>
+        <div><span class="ic"><svg><use href="#i-brain"/></svg></span><span id="ex2">Manager assigns &rarr; <b style="font-weight:500">&mdash;</b></span></div>
+        <div><span class="ic"><svg><use href="#i-system"/></svg></span><span id="ex3">Agent completes &rarr; Manager</span></div>
+        <div><span class="ic"><svg><use href="#i-server"/></svg></span><span id="ex4">Manager &rarr; Main Server &rarr; You (Response)</span></div>
+      </div></div></div>
+
+  </div>
+</div>
+
+<div id="full">
+  <div class="p">
+    <div class="ph"><h2 id="fullTitle">Office &ndash; Full View</h2><span class="sp"></span>
+      <div class="legend">
+        <span class="lg"><i class="d" style="background:#9aa8b4"></i>Idle</span>
+        <span class="lg"><i class="d" style="background:#2ed47f"></i>Working</span>
+        <span class="lg"><i class="d" style="background:#f0a93a"></i>Review</span>
+        <span class="lg"><i class="d" style="background:#f2453d"></i>Failed</span>
+      </div>
+      <button class="xbtn" id="fullClose" title="close (esc)">&times;</button></div>
+    <div class="pb" style="padding-bottom:10px"><div class="art" id="fullArt"></div></div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var q = function(id){ return document.getElementById(id); };
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+var KEY = new URLSearchParams(location.search).get('key') || '';
+function url(p){ return p + (p.indexOf('?')>-1 ? '&' : '?') + 'key=' + encodeURIComponent(KEY); }
+var LIVE = false;
+
+/* ===================== the staff ===================== */
+var STAFF = [
+  {k:'files',  name:'Files',     up:'FILES',     icon:'i-files',  hue:205},
+  {k:'music',  name:'Music',     up:'MUSIC',     icon:'i-music',  hue:200},
+  {k:'system', name:'System',    up:'SYSTEM',    icon:'i-system', hue:140, baked:1},
+  {k:'web',    name:'Web',       up:'WEB',       icon:'i-web',    hue:190},
+  {k:'time',   name:'Reminders', up:'REMINDERS', icon:'i-time',   hue:28, baked:1},
+  {k:'screen', name:'Screen',    up:'SCREEN',    icon:'i-screen', hue:195}
+];
+var SKILL_STAFF = {
+  list_files:'files', read_file:'files', search_files:'files', download_file:'files',
+  delete_file:'files', open_file:'files',
+  play_music:'music', pause_music:'music', resume_music:'music', next_track:'music',
+  previous_track:'music', now_playing:'music', play_video:'music', stop_music:'music',
+  battery:'system', system_stats:'system', set_volume:'system', volume_up:'system',
+  volume_down:'system', mute:'system', lock_screen:'system', sleep_mac:'system',
+  running_apps:'system', open_app:'system', close_app:'system',
+  search_web:'web', open_url:'web', play_on_youtube:'web',
+  read_messages:'web', read_whatsapp:'web', send_message:'web', send_sms:'web', read_sms:'web',
+  notify:'time',
+  screenshot:'screen', read_screen:'screen'
+};
+var ST = {IDLE:0, WORKING:1, REVIEW:2, FAILED:3};
+var ST_NAME = ['Idle','Working','Review','Failed'];
+var ST_CLS  = ['','working','review','failed'];
+var ST_COL  = ['#9aa8b4','#2ed47f','#f0a93a','#f2453d'];
+var ST_RGB  = ['154,168,180','46,212,127','240,169,58','242,69,61'];
+var ST_HUE  = [205,140,40,5];
+
+/* the five legs a request walks through */
+var LEG = [
+  {ms:1200, step:0, label:'Send Request'},
+  {ms:1400, step:1, label:'Planning & Assigning'},
+  {ms:900,  step:1, label:'Assigned to agent'},
+  {ms:2600, step:2, label:'Working on task…'},
+  {ms:900,  step:3, label:'Returned to manager'},
+  {ms:1000, step:3, label:'Reviewing result'},
+  {ms:1100, step:4, label:'Delivered via Main Server'}
+];
+var FLOW_STEPS = [
+  {n:1, who:'You',                 sub:'Send Request'},
+  {n:2, who:'Manager (Brain)',     sub:'Planning & Assigning'},
+  {n:3, who:'Agent',               sub:'Working on task…'},
+  {n:4, who:'Returned to Manager', sub:'Reviewing result'},
+  {n:5, who:'Response to You',     sub:'Delivered via Main Server'}
+];
+
+var JOB = null, JOB_LOG = [], JOBS_DONE = 0, LAST_FAIL = null;
+var AGENT_STATE = [0,0,0,0,0,0], FAIL_UNTIL = [0,0,0,0,0,0];
+var FLOOR = 0, DEVICES = [], HEALTH = null, SYS = null;
+
+function staffIndex(skill){
+  var k = SKILL_STAFF[skill];
+  for(var i=0;i<STAFF.length;i++) if(STAFF[i].k === k) return i;
+  return 2;
+}
+function stamp(){
+  var d = new Date(), h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+  var ap = h >= 12 ? 'PM' : 'AM'; h = h % 12; if(!h) h = 12;
+  return h + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0') + ' ' + ap;
+}
+function agentState(i){
+  if(performance.now() < FAIL_UNTIL[i]) return ST.FAILED;
+  if(JOB && JOB.emp === i){
+    if(JOB.leg === 3) return JOB.ok ? ST.WORKING : ST.WORKING;
+    if(JOB.leg === 4 || JOB.leg === 5) return JOB.ok ? ST.REVIEW : ST.FAILED;
+  }
+  return ST.IDLE;
+}
+function jobProgress(){
+  if(!JOB) return 0;
+  var total = 0, done = 0;
+  for(var i=0;i<LEG.length;i++){ total += LEG[i].ms; if(i < JOB.leg) done += LEG[i].ms; }
+  done += LEG[JOB.leg].ms * JOB.t;
+  return Math.min(1, done/total);
+}
+function startJob(res, text){
+  var skill = (res && res.skill) || null;
+  JOB = {
+    skill: skill || 'talk',
+    emp: skill ? staffIndex(skill) : 2,
+    ok: !(res && res.ok === false),
+    task: text || (res && res.reply) || 'processing request',
+    reply: (res && res.reply) || '',
+    leg: 0, t: 0, started: performance.now(),
+    times: [stamp(),'','','','']
+  };
+  render();
+}
+function finishJob(){
+  if(!JOB) return;
+  JOBS_DONE++;
+  if(!JOB.ok){
+    FAIL_UNTIL[JOB.emp] = performance.now() + 12000;
+    LAST_FAIL = {emp:JOB.emp, skill:JOB.skill, at:stamp(),
+                 err:JOB.failErr || 'Task could not be completed',
+                 why:JOB.failWhy || 'skill returned an error',
+                 el:(performance.now()-JOB.started)/1000};
+  }
+  JOB_LOG.unshift({t:stamp(), emp:JOB.emp, skill:JOB.skill, ok:JOB.ok,
+                   el:(performance.now()-JOB.started)/1000, task:JOB.task});
+  if(JOB_LOG.length > 12) JOB_LOG.pop();
+  JOB = null;
+  render();
+}
+
+/* ===================== office overlay ===================== */
+/* every number below is a percentage of the artwork, measured off the render */
+var CUBE = [
+  {x1:4.47, x2:17.13, bx1:6.41,  bx2:14.85, px:10.38},
+  {x1:19.41,x2:31.05, bx1:20.76, bx2:29.37, px:24.98},
+  {x1:32.9, x2:49.3,  bx1:35.61, bx2:46.41, px:41.18},
+  {x1:50.46,x2:63.54, bx1:52.15, bx2:60.76, px:57.64},
+  {x1:64.4, x2:78.6,  bx1:64.39, bx2:74.94, px:72.07},
+  {x1:78.73,x2:91.81, bx1:78.99, bx2:88.10, px:85.57}
+];
+var CUBE_Y1 = 39.8, CUBE_Y2 = 81.5, PILL_Y = 73.89;
+var CALLS = [
+  {id:'c1', x1:0.76,  x2:8.27,  y1:5.5,  y2:17.9, col:'#38c9f5'},
+  {id:'c2', x1:14.77, x2:23.12, y1:18.0, y2:33.9, col:'#f0a93a'},
+  {id:'c4', x1:56.29, x2:64.98, y1:18.0, y2:33.9, col:'#f0a93a'},
+  {id:'c5', x1:87.72, x2:98.69, y1:6.5,  y2:22.3, col:'#38c9f5'}
+];
+var CALL_STEP = {c1:0, c2:1, c4:3, c5:4};
+
+function pct(v){ return v + '%'; }
+function hueRot(from, to){ return ((to - from + 540) % 360) - 180; }
+
+function buildOverlay(){
+  var ov = q('ov'), html = '';
+  CALLS.forEach(function(c){
+    html += '<div class="call" id="'+c.id+'" style="left:'+pct(c.x1)+';top:'+pct(c.y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(c.y2-c.y1)+';color:'+c.col+'"></div>';
+  });
+  html += '<div class="mgr" id="mgrGlow" style="left:33%;top:8%;width:19%;height:18%"></div>';
+  CUBE.forEach(function(c,i){
+    html += '<div class="cubeGlow" id="cg'+i+'" style="left:'+pct(c.x1)+';top:'+pct(CUBE_Y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(CUBE_Y2-CUBE_Y1)+'"></div>';
+    html += '<div class="cube" id="cb'+i+'" style="left:'+pct(c.x1)+';top:'+pct(CUBE_Y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(CUBE_Y2-CUBE_Y1)+'"></div>';
+    html += '<div class="cubeLine" id="cl'+i+'" style="left:'+pct(c.x1)+';top:'+pct(CUBE_Y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(CUBE_Y2-CUBE_Y1)+'"></div>';
+  });
+  CUBE.forEach(function(c,i){
+    html += '<div class="pill" id="pl'+i+'" style="left:'+pct(c.px)+';top:'+pct(PILL_Y)+'">Idle</div>';
+  });
+  ov.insertAdjacentHTML('beforeend', html);
+}
+function paintOfficeArt(){
+  var live = JOB ? LEG[JOB.leg].step : -1;
+  CALLS.forEach(function(c){
+    var el = q(c.id); if(el) el.classList.toggle('hot', CALL_STEP[c.id] === live);
+  });
+  var mg = q('mgrGlow');
+  if(mg) mg.style.opacity = (live===1 || live===3) ? '1' : '0';
+  ['pa1','pa2','pa4','pa5'].forEach(function(id,i){
+    var step = [0,1,3,4][i], el = q(id);
+    if(el) el.classList.toggle('hot', step === live);
+  });
+  for(var i=0;i<CUBE.length;i++){
+    var st = agentState(i), t = tintOf(i, st);
+    paintBooth(q('cb'+i), q('cg'+i), q('cl'+i), t, 1);
+    var pl = q('pl'+i);
+    if(pl){ pl.textContent = ST_NAME[st]; pl.className = 'pill ' + ST_CLS[st]; }
+  }
+}
+
+/* A booth is recoloured, not redrawn: a colour-blend layer swaps the hue while
+   the photo keeps its own light and shadow, a screen layer adds the bloom. */
+function tintOf(i, st){
+  if(st !== ST.IDLE) return {rgb:ST_RGB[st], on:.62, glow:.42, rim:.5};
+  /* the artwork lights these two booths itself — pull the colour out of them
+     (saturation blend keeps the wood and screens looking like wood and screens,
+     a hue blend would paint the whole booth blue) */
+  if(STAFF[i].baked) return {rgb:'128,128,128', on:.88, glow:0, rim:0, mode:'saturation',
+    mask:'radial-gradient(ellipse 104% 96% at 50% 50%,#000 74%,rgba(0,0,0,.5) 93%,transparent 100%)'};
+  return {rgb:'96,150,205', on:0, glow:0, rim:0};
+}
+function paintBooth(cb, cg, cl, t, scale){
+  if(cb){
+    cb.style.background = 'rgb(' + t.rgb + ')'; cb.style.opacity = t.on;
+    cb.style.webkitMaskImage = cb.style.maskImage = t.mask || '';
+    cb.style.mixBlendMode = t.mode || 'color';
+  }
+  if(cg){
+    cg.style.background = 'radial-gradient(ellipse at 50% 86%, rgba('+t.rgb+',.5), transparent 66%)';
+    cg.style.opacity = t.glow;
+  }
+  if(cl){
+    cl.style.boxShadow = 'inset 0 0 ' + (22*scale) + 'px rgba('+t.rgb+',.35), 0 0 '
+                       + (16*scale) + 'px rgba('+t.rgb+',.28)';
+    cl.style.opacity = t.rim;
+  }
+}
+
+/* ---------- the isometric floor view ---------- */
+var FV = [
+  {x1:9.6, x2:21.0, bx1:11.0, bx2:19.7},
+  {x1:31.8,x2:43.0, bx1:32.5, bx2:42.9},
+  {x1:43.9,x2:55.7, bx1:44.7, bx2:55.3},
+  {x1:56.4,x2:67.3, bx1:57.2, bx2:66.4},
+  {x1:68.2,x2:82.7, bx1:68.7, bx2:82.3},
+  {x1:83.3,x2:95.6, bx1:84.0, bx2:95.2}
+];
+var FV_Y1 = 33.0, FV_Y2 = 70.0, FVB_Y1 = 22.4, FVB_Y2 = 33.4;
+function buildFloorView(){
+  var ov = q('fvOv'), html = '';
+  FV.forEach(function(c,i){
+    html += '<div class="cubeGlow" id="fg'+i+'" style="left:'+pct(c.x1)+';top:'+pct(FV_Y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(FV_Y2-FV_Y1)+'"></div>';
+    html += '<div class="cube" id="fc'+i+'" style="left:'+pct(c.x1)+';top:'+pct(FV_Y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(FV_Y2-FV_Y1)+'"></div>';
+    html += '<div class="cubeLine" id="fl'+i+'" style="left:'+pct(c.x1)+';top:'+pct(FV_Y1)
+         +  ';width:'+pct(c.x2-c.x1)+';height:'+pct(FV_Y2-FV_Y1)+'"></div>';
+  });
+  FV.forEach(function(c,i){
+    html += '<div class="fvBadge" id="fb'+i+'" style="left:'+pct(c.bx1)+';top:'+pct(FVB_Y1)
+         +  ';width:'+pct(c.bx2-c.bx1)+';height:'+pct(FVB_Y2-FVB_Y1)+'">'+STAFF[i].up+'</div>';
+  });
+  ov.insertAdjacentHTML('beforeend', html);
+}
+function paintFloorView(){
+  for(var i=0;i<FV.length;i++){
+    var st = agentState(i), fb = q('fb'+i);
+    paintBooth(q('fc'+i), q('fg'+i), q('fl'+i), tintOf(i, st), .5);
+    if(fb) fb.className = 'fvBadge ' + ST_CLS[st];
+  }
+}
+
+/* ===================== the panels ===================== */
+function setText(id, t){ var e = q(id); if(e) e.textContent = t; }
+function clock(sec){
+  var h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = Math.floor(sec%60);
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+
+function paintFlow(){
+  var cur = JOB ? LEG[JOB.leg].step : -1;
+  q('flow').innerHTML = FLOW_STEPS.map(function(f,i){
+    var cls = '';
+    if(JOB){
+      if(i < cur) cls = 'done';
+      else if(i === cur) cls = (!JOB.ok && i >= 2) ? 'fail' : 'now';
+    } else if(JOB_LOG.length){ cls = 'done'; }
+    var who = f.who;
+    if(i === 2){
+      if(JOB) who = STAFF[JOB.emp].name + ' Agent';
+      else if(JOB_LOG.length) who = STAFF[JOB_LOG[0].emp].name + ' Agent';
+    }
+    var sub = f.sub;
+    if(i === 2 && JOB && !JOB.ok && cur >= 2) sub = 'Task failed';
+    var tm = JOB ? (JOB.times[i] || '') : (JOB_LOG.length ? (JOB_LOG[0].times ? JOB_LOG[0].times[i] : '') : '');
+    return '<div class="fstep '+cls+'"><span class="n">'+f.n+'</span>'
+      + '<span class="tx"><b>'+esc(who)+'</b><span>'+esc(sub)+'</span></span>'
+      + '<span class="tm">'+esc(tm)+'</span></div>';
+  }).join('');
+}
+function paintEmployees(){
+  q('emp').innerHTML = STAFF.map(function(S,i){
+    var st = agentState(i);
+    return '<div class="erow '+ST_CLS[st]+'">'
+      + '<span class="ic" style="color:'+ST_COL[st]+'"><svg><use href="#'+S.icon+'"/></svg></span>'
+      + '<span class="nm">'+S.name+' Agent</span>'
+      + '<span class="st">'+ST_NAME[st]+'</span>'
+      + '<i class="d'+(st?' pulse':'')+'" style="background:'+ST_COL[st]+';color:'+ST_COL[st]+'"></i></div>';
+  }).join('');
+}
+function devArt(d){
+  var p = (d.platform||'').toLowerCase();
+  if(p.indexOf('ios')>-1 || p.indexOf('android')>-1 || p.indexOf('phone')>-1) return '__IMG_DEV_PHONE__';
+  if(p.indexOf('darwin')>-1 || p.indexOf('mac')>-1 || p.indexOf('linux')>-1 || p.indexOf('win')>-1) return '__IMG_DEV_MAC__';
+  return '__IMG_DEV_POD__';
+}
+function paintDevices(){
+  var el = q('devs');
+  if(!DEVICES.length){
+    el.innerHTML = '<div class="dev off"><img src="__IMG_DEV_POD__" alt=""><div>'
+      + '<div class="nm">koi device juda nahi</div><div class="sk">offline</div></div></div>';
+    return;
+  }
+  if(FLOOR >= DEVICES.length) FLOOR = 0;
+  el.innerHTML = DEVICES.map(function(d,i){
+    return '<div class="dev '+(i===FLOOR?'on':'')+(d.online?'':' off')+'" data-i="'+i+'">'
+      + '<img src="'+devArt(d)+'" alt=""><div>'
+      + '<div class="nm">'+esc(d.name)+'</div>'
+      + '<div class="sk">'+(d.skills!=null ? d.skills+' Skills' : (d.online?'live':'offline'))+'</div>'
+      + '</div></div>';
+  }).join('');
+  var cur = DEVICES[FLOOR];
+  setText('fvTitle', (cur ? cur.name : 'Floor') + ' – Floor View (Isometric)');
+  setText('officeTitle', 'Office – Full View' + (cur && !cur.online ? ' · offline' : ''));
+}
+function paintWorking(){
+  var i = JOB ? JOB.emp : (JOB_LOG.length ? JOB_LOG[0].emp : 2);
+  var st = agentState(i);
+  var busy = !!JOB;
+  var pctv = Math.round(jobProgress()*100);
+  var phase = !busy ? 'Idle' : (JOB.leg < 3 ? 'Assigned' : ST_NAME[st]);
+  setText('workTitle', STAFF[i].name + ' Agent – ' + phase);
+  q('workTitle').className = st===ST.FAILED ? 'r' : 'g';
+  setText('workTask', busy ? (JOB.task || JOB.skill)
+        : (JOB_LOG.length ? JOB_LOG[0].task : 'koi kaam nahi aaya — sab shant hai'));
+  var bar = q('workBar'); if(bar) bar.style.width = (busy?pctv:0) + '%';
+  setText('workPct', (busy?pctv:0) + '%');
+  setText('workTime', clock(busy ? (performance.now()-JOB.started)/1000
+        : (JOB_LOG.length ? JOB_LOG[0].el : 0)));
+  setText('workStatus', phase);
+  q('workStatus').className = 'v ' + (st===ST.WORKING?'g':st===ST.REVIEW?'a':st===ST.FAILED?'r':'');
+  q('workPanel').classList.toggle('gr', busy && st!==ST.FAILED);
+  var img = q('workImg');
+  if(img){
+    var rot = hueRot(140, ST_HUE[busy?st:ST.IDLE]);
+    img.style.filter = busy ? 'hue-rotate('+rot.toFixed(0)+'deg) saturate(1.15)'
+                            : 'hue-rotate('+rot.toFixed(0)+'deg) saturate(.55) brightness(.72)';
+  }
+  var beat = q('beatPath'); if(beat) beat.style.stroke = busy ? ST_COL[st] : '#4a5c6d';
+}
+function paintFailed(){
+  var f = LAST_FAIL;
+  setText('failTitle', f ? (STAFF[f.emp].name + ' Agent – Failed') : 'Agent Failures – None');
+  setText('failErr', f ? f.err : 'abhi tak koi fail nahi hua');
+  setText('failWhy', f ? f.why : '—');
+  setText('failTime', f ? clock(f.el) : '—');
+  setText('failStatus', f ? 'Failed' : 'Clear');
+  q('failStatus').className = 'v ' + (f ? 'r' : 'g');
+  q('failPanel').classList.toggle('rd', !!f);
+  var img = q('failImg');
+  if(img) img.style.filter = f ? 'none' : 'saturate(.25) brightness(.55)';
+}
+function paintOverview(){
+  var p = Math.round(jobProgress()*100);
+  setText('taskLbl', JOB ? 'Task in Progress' : (JOB_LOG.length ? 'Last task complete' : 'No task'));
+  setText('taskPct', (JOB ? p : (JOB_LOG.length ? 100 : 0)) + '%');
+  var b = q('taskBar'); if(b) b.style.width = (JOB ? p : (JOB_LOG.length ? 100 : 0)) + '%';
+  var g = q('thumbGlow');
+  if(g){
+    var i = JOB ? JOB.emp : -1;
+    if(i < 0){ g.style.opacity = '0'; }
+    else {
+      var st = agentState(i);
+      g.style.opacity = '.9';
+      g.style.left = (16 + i*13.4) + '%';
+      g.style.top = '58%';
+      g.style.width = '11%'; g.style.height = '22%';
+      g.style.background = ST_COL[st];
+    }
+  }
+  var lbl = q('exTitle');
+  if(lbl) lbl.textContent = JOB ? 'Live Request · running' : 'Live Request';
+  setText('ex2', 'Manager assigns → ' + (JOB ? STAFF[JOB.emp].name + ' Agent'
+        : (JOB_LOG.length ? STAFF[JOB_LOG[0].emp].name + ' Agent' : '—')));
+  setText('ex3', (JOB ? STAFF[JOB.emp].name : (JOB_LOG.length ? STAFF[JOB_LOG[0].emp].name : 'Agent'))
+        + ' completes → Manager');
+}
+function render(){
+  paintFlow(); paintEmployees(); paintDevices();
+  paintOfficeArt(); paintFloorView();
+  paintWorking(); paintFailed(); paintOverview();
+}
+
+/* ===================== the clock that walks a job ===================== */
+var last = performance.now();
+function tick(){
+  var now = performance.now();
+  var dt = Math.min(240, now - last); last = now;
+  if(JOB){
+    JOB.t += dt / LEG[JOB.leg].ms;
+    if(JOB.t >= 1){
+      JOB.t = 0; JOB.leg++;
+      if(JOB.leg >= LEG.length){ finishJob(); }
+      else {
+        var s = LEG[JOB.leg].step;
+        if(!JOB.times[s]) JOB.times[s] = stamp();
+        render();
+      }
+    } else {
+      paintOfficeArt(); paintOverview(); paintWorking();
+    }
+  }
+}
+
+/* ===================== talking to the server ===================== */
+function send(text){
+  if(!text) return;
+  if(!LIVE){ demoAsk(text); return; }
+  startJob({skill:null, ok:true}, text);
+  fetch(url('/say'), {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text:text})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(JOB){
+        JOB.skill = d.skill || JOB.skill;
+        JOB.emp = d.skill ? staffIndex(d.skill) : JOB.emp;
+        JOB.ok = d.ok !== false;
+        JOB.reply = d.reply || '';
+        if(!JOB.ok){ JOB.failErr = d.reply || 'Task failed'; JOB.failWhy = d.skill || 'skill error'; }
+      }
+      render();
+    })
+    .catch(function(){
+      if(JOB){ JOB.ok = false; JOB.failErr = 'Server se jawab nahi aaya';
+               JOB.failWhy = 'Connection timeout'; }
+      render();
+    });
+}
+var pairedKnown = [];
+function pollStats(){
+  fetch(url('/stats')).then(function(r){ return r.json(); }).then(function(d){
+    var on = d.online || [];
+    var live = on.map(function(o){
+      return {name:o.name, platform:o.platform, skills:o.skills, online:true};
+    });
+    var names = live.map(function(o){ return o.name; });
+    pairedKnown.forEach(function(k){
+      if(names.indexOf(k.name) === -1) live.push({name:k.name, platform:k.platform, skills:null, online:false});
+    });
+    DEVICES = live;
+    var dn = Object.keys(d.devices||{});
+    SYS = dn.length ? d.devices[dn[0]] : null;
+    paintDevices();
+  }).catch(function(){});
+}
+function pollDevices(){
+  fetch(url('/devices')).then(function(r){ return r.json(); }).then(function(d){
+    pairedKnown = (d.devices||[]).map(function(x){ return {name:x.name, platform:x.platform}; });
+  }).catch(function(){});
+}
+var lastAlert = 0;
+function pollAlerts(){
+  fetch(url('/alerts?since='+lastAlert)).then(function(r){ return r.json(); }).then(function(d){
+    lastAlert = d.last || lastAlert;
+  }).catch(function(){});
+}
+function boot(){
+  buildOverlay(); buildFloorView(); render();
+  last = performance.now();
+  setInterval(tick, 50);
+  fetch(url('/health')).then(function(r){ return r.json(); }).then(function(h){
+    LIVE = true; HEALTH = h;
+    setText('liveTxt', 'Live');
+    q('liveDot').style.background = q('liveDot').style.color = '#2ed47f';
+    pollDevices(); setInterval(pollDevices, 20000);
+    pollStats();  setInterval(pollStats, 4000);
+    pollAlerts(); setInterval(pollAlerts, 5000);
+  }).catch(function(){
+    LIVE = false;
+    setText('liveTxt', 'Demo');
+    q('liveDot').style.background = q('liveDot').style.color = '#f0a93a';
+    startDemo();
+  });
+}
+
+/* ===================== demo mode (no server) ===================== */
+var DEMO_TASKS = [
+  {skill:'search_files', task:'Downloads folder scan karke purani files dhundo'},
+  {skill:'system_stats', task:'Scan system logs & generate report'},
+  {skill:'now_playing',  task:'Abhi kya baj raha hai batao'},
+  {skill:'search_web',   task:'Aaj ki top tech news laao', fail:true,
+   err:'Failed to fetch data from website', why:'Connection timeout'},
+  {skill:'screenshot',   task:'Screen ka shot lekar save karo'},
+  {skill:'notify',       task:'9 baje photos backup ka reminder lagao'},
+  {skill:'list_files',   task:'Documents mein kitni files hai ginto'},
+  {skill:'battery',      task:'Battery aur CPU ka haal batao'}
+];
+var demoAt = 0;
+function startDemo(){
+  DEVICES = [
+    {name:'Mac mini (Local)', platform:'darwin',  skills:6, online:true},
+    {name:'iPhone 15 Pro',    platform:'ios',     skills:5, online:true},
+    {name:'HomePod mini',     platform:'other',   skills:4, online:true}
+  ];
+  paintDevices();
+  setTimeout(demoStep, 1500);
+}
+function demoStep(){
+  if(!JOB){
+    var d = DEMO_TASKS[demoAt % DEMO_TASKS.length]; demoAt++;
+    startJob({skill:d.skill, ok:!d.fail}, d.task);
+    if(d.fail && JOB){ JOB.failErr = d.err; JOB.failWhy = d.why; }
+  }
+  setTimeout(demoStep, 4200 + Math.random()*4200);
+}
+function demoAsk(text){
+  var d = DEMO_TASKS[demoAt % DEMO_TASKS.length]; demoAt++;
+  startJob({skill:d.skill, ok:true}, text);
+}
+
+/* ===================== events ===================== */
+q('devs').addEventListener('click', function(e){
+  var row = e.target.closest('.dev'); if(!row || !row.dataset.i) return;
+  FLOOR = +row.dataset.i; paintDevices();
+});
+q('addDev').addEventListener('click', function(){
+  alert('Naya device jodne ke liye terminal mein:\n\n  ./run.sh pair <code>');
+});
+q('ask').addEventListener('keydown', function(e){
+  if(e.key === 'Enter'){ var v = this.value.trim(); this.value = ''; send(v); }
+});
+var artHome = q('art');
+function openFull(){
+  q('full').classList.add('show');
+  q('fullArt').appendChild(q('artIn'));
+}
+function closeFull(){
+  q('full').classList.remove('show');
+  artHome.appendChild(q('artIn'));
+}
+q('thumb').addEventListener('click', openFull);
+q('openFull').addEventListener('click', openFull);
+q('fullClose').addEventListener('click', closeFull);
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && q('full').classList.contains('show')) closeFull();
+  if(e.key === '/' && document.activeElement !== q('ask')){ e.preventDefault(); q('ask').focus(); }
+});
+
+boot();
+})();
+</script>

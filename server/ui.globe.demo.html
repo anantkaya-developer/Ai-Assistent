@@ -1,0 +1,733 @@
+<title>Sentinel Globe</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#02040c;color:#cfe6ff;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+#stage{position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#gl{z-index:1}
+#ov{z-index:2}
+#boot{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#02040c;
+  letter-spacing:.22em;font-size:12px;color:#5fd8ff}
+#boot.gone{opacity:0;pointer-events:none;transition:opacity .6s}
+.panel{position:fixed;z-index:5;background:rgba(6,12,24,.72);border:1px solid rgba(120,200,255,.18);
+  border-radius:12px;padding:10px 12px;backdrop-filter:blur(8px)}
+#hud{top:14px;left:14px;min-width:210px}
+#hud h1{font-size:12px;letter-spacing:.2em;color:#7fe4ff;font-weight:600;margin-bottom:8px}
+#hud .row{display:flex;justify-content:space-between;gap:14px;font-size:11px;color:#8fb2d0;padding:2px 0}
+#hud .row b{color:#e8f5ff;font-weight:500}
+#legend{bottom:14px;left:14px;font-size:11px}
+#legend div{display:flex;align-items:center;gap:8px;padding:2px 0;color:#8fb2d0}
+.dot{width:9px;height:9px;transform:rotate(45deg)}
+#ctrl{top:14px;right:14px;text-align:right}
+#ctrl button{background:rgba(20,40,70,.6);border:1px solid rgba(120,200,255,.25);color:#bfe4ff;
+  border-radius:8px;padding:6px 10px;font:11px ui-monospace,monospace;cursor:pointer;margin:3px 0 0 4px;letter-spacing:.08em}
+#ctrl button.on{background:rgba(90,200,255,.22);border-color:#5fd8ff;color:#eaf9ff}
+#tip{position:fixed;bottom:14px;right:14px;z-index:5;font-size:10.5px;color:#5d7d99;letter-spacing:.1em}
+#info{position:fixed;z-index:6;display:none;pointer-events:none;font-size:11px;padding:7px 10px;
+  background:rgba(8,16,30,.92);border:1px solid rgba(255,90,90,.35);border-radius:8px;color:#ffd9d9;white-space:nowrap}
+#info b{display:block;color:#fff;letter-spacing:.1em;font-size:11px}
+</style>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
+</div>
+
+<div id="boot">BUILDING&nbsp;EARTH&nbsp;TEXTURE&nbsp;…</div>
+
+<div class="panel" id="hud">
+  <h1>ORBITAL&nbsp;VIEW</h1>
+  <div class="row"><span>LON</span><b id="hLon">0.0</b></div>
+  <div class="row"><span>LAT</span><b id="hLat">0.0</b></div>
+  <div class="row"><span>ZOOM</span><b id="hZoom">1.00x</b></div>
+  <div class="row"><span>ZONES</span><b id="hZone">0</b></div>
+  <div class="row"><span>SIGNALS</span><b id="hSig">0</b></div>
+  <div class="row"><span>FPS</span><b id="hFps">--</b></div>
+</div>
+
+<div class="panel" id="ctrl">
+  <button id="bTheme">THEME: EARTH</button><br>
+  <button id="bSpin" class="on">SPIN</button>
+  <button id="bZone" class="on">ZONES</button>
+  <button id="bCity" class="on">CITIES</button>
+</div>
+
+<div class="panel" id="legend">
+  <div><i class="dot" style="background:#57ff8a"></i> routine signal</div>
+  <div><i class="dot" style="background:#ffa83a"></i> elevated activity</div>
+  <div><i class="dot" style="background:#ff4d4d"></i> critical event</div>
+  <div><i class="dot" style="background:rgba(96,6,12,.9);border:1px solid #ff6b6b;transform:none;border-radius:2px"></i> active conflict zone</div>
+  <div><i class="dot" style="background:rgba(96,44,4,.9);border:1px solid #ff9a3c;transform:none;border-radius:2px"></i> watch zone</div>
+</div>
+
+<div id="tip">DRAG = ROTATE &nbsp;·&nbsp; WHEEL = ZOOM &nbsp;·&nbsp; HOVER A ZONE</div>
+<div id="info"></div>
+
+<script>
+var W_ALPHA = '#$%()*+,-./0123456789:;=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~';
+var WORLD_B88 = '#.Nd-:Ng-=Nj-9Ni-3Nb-2N]-3N[-8N`-;Nd-:#-##-I#%-J##-DNq-BNj-@Ni-DNw-I##-I#)>A//>h.t>i.n>w.d#->w.d>r.W>s.Q>y.N>w.E>w.=?#.,?(.*#-?(.*>z-~>o-z>i-z>f-w>[-v>O-y>H-x#)>H-x>E.+>?.3>5.5#%>5.5=z.?#+=z.?=u.K=o.Q=m.W=n.]=l.f#)=l.f=q.f={.q=x.{#)=x.{={.|={/(=w/.#(=w/.={//>A//#%8O2G8O2D#.8O2D8O248-248.1u7~1t7|1o7~1`7V1`7S1]#%7S1]7T1a#37T1a7k1b7q1j7t1x8(2)8-258026832?8=2@8E2?8H2A8N2A8N2G8O2G#.+R4m+54{*}5#*w5.*y54*l59*j5B*^5I*^5N#2*^5N*c5S*c5Y*Q5a*@5s*05|**6%)z5~)p5x)a6))V6,)L6,)L72$k)L72)z7**)7.*571*E70*T74*e77*l73*s75*v7:*}79+370+B77+C7/+O71+S74+`73+p7/,-7+,;7),F7*,S7#,E6z,W6x,s6y,|6{-,6u-76z--6~-37(-I7)-Q7%-[6{-g6|-x6w.>6y.;7#.E7%.U6}.U6t.[6|.d6|.i7,.^72.Q76.R7B._7I.l7H.v7C/*77.{72/470/47$/B7./N7%/K6z/U6s/`6z/g7)/h740+72087-097(016|086w076r/~6k/p6j/e6m/b6h/U6Z/I6S/:6R/26N/16H/$6F.s6>.i62.e6*.d5x.s5w.|5f/05h/D5d/N5`/U5Z/m5S0.5Q0-5I005?07530G5)0O5,0T570O5G0H5M0X5Q0d5X0j5`0i5g0b5p0U5w0b6(0]610Y6A0a6D0|6@1+6B1A681D641V641V6+1Y5y1c5w1j5q1y5w2)6(2/6,2P5e2L5^2Y5X2c5R2s5O2z5L2~5D3+5B3/5?30522|5+2k5(2_4y2M4x264z1w4y1o4r1b4n1G4V1O4X1`4f1u4n2*4o234j2*4d204P2>4K2O4M2Y4X2Y4Q2a4M2T4G234=2%441z451y4?214G1p4E#N1p4E1i4K1i4Y1e4]1^4Z1Z4]1R4U1K4I1D4G1C4D0z4D0j490g450S450N440Q4.0*3|0%3}0$4$00450+4G/{4L/|4N/x4O/v4S/q4R/r4S/o4T/n4W/J4f/A4c/14f/)4d.y4h.h4j.e4k.c4q._4q._4m+R4m#,/w6C0#6G026G026E0$6@/y6@/w6C#-0H7R0=7W0>7[0B7]0Y7[0l7U0l7R0H7R#,0C6?0G6B0K6B0M6@0I690E6:0C6?#-.o7i.i7e.Z7f.N7h.S7m.b7o.k7l.o7i#+.m8(.T8).R8+.g8+.n8).m8(#-.N85.Z81.X8..I8+.A8..;82.;86.N85#;/M7c.{7g.v7r.l7v.V7w.K7{.O8#.d7~.o7{/)7{/27x//7t/B7o/_7n/o7p0:7p0E7l0H7h0A7f027c0#7e/M7c#,,n8/,|8-,y8*,f8%,W8*,`8.,n8/#,,q85,~83,r81,b81,b83,l86,q85#C315*3#4u3,4x324v3/4s384p3=4s3G4o3D4h3K4j3P4^3K4U3@4V3B4_3@4a334W3-4W344]3*4_2f4_2e4b2k4f2g4h2o4n2y4~3$5*3.5-335-315*#6/x6^056W056R0>6S0E6O0;6L0,6O0$6S/h6I/d6N/V6M/_6R/d6d/k6d/m6_/r6a/x6^#g0R7N0]7R1%7H1(7C1;7F1F7?1_7:1h761q7-1_7(1v6|2,6y2;6p2K6p2H6i266]2*6a1t6k1g6j1f6d2(6V2.6L2+6E1_6O1x6A1y6=1^6A1H6G1;6L1?6O0{6Y0{6V0^6T0T6X0[6`1)6b1$6e1*6j166t106|0{7%0f7*0m7,0b730X730P770K740872/n75/G79/?7>/I7B/:7B/77L/@7U/J7Y/e7]/]7V/e7O/n7W0.7]0@7Q0>7K0R7N#0.f7`.{7`/47^/#7T.s7R.h7J.]7K.V7S.V7X.[7^.f7`#-+Q7t+c7|+x8(,;8),:7|,27x+`7r+Q7t#.*G5F*Q5G*M5;*V53*R53*C5@*B5E*B5H*G5F#.-O8:.#85.08,-z8--j80-R81-]84-P86-O8:#2+K4h+F4g+44k+14o+)4r+%4u*v4w*s4|*s5#+34z+=4r+G4n+K4h#2+`7c+n7a,-7a,C7Y+w7O+j7H+j7D+O7?+J7C+27I+G7[+=7b+`7c#:-77q-A7s-K7s-M7n-G7i,~7h,e7c,U7c,S7f,i7k,:7i,,7k,:7u,D7x,a7t,s7n-*7n,v7w-#7{-/7z-77q#I-E7U-P7Q-Y7@-}75-|71-l70-r7,-o7)-J7--+7),Y7$,S7+,F7.,=7-,075,c79,O7;,*7:,#7?,=7C,,7C+u7F,*7Q,F7W,P7U,K7Q,c7T,p7O,|7T-+7P-37G-87K-17U-:7V-E7U#4.)7Q-x7X.)7].57Z.H7].K7Y.A7T.Q7P.O7G.>7C.47D.-7G-n7O-n7R.)7Q#+-D7Z-Q7Z-Y7X-P7R-A7Y-D7Z#2.=7z.E7v.E7p.@7i./7h-~7j-~7o-n7o-m7v-x7v.-7y.;7y.=7z#8.V8H.^8K.h8L.d8N.{8O/.8I/P8E/X8?/e8:/V87/D80.v80.k85.l88.t8;.a8;.U8?.O8D.V8H#Z/)8U/X8Y/h8^/t8]0#8Y0-8`0M8b0r8b158c1}8a2K8]2K8Z1j8Q2$8Q1W8H1F8@118>1*8;0f8:0t890m870u820l8/0[8,0V8(0H8#0J7}0[7}0[7{0@7u0#7x/b7v/?7x/>7}/P8#/K8,/R8-/m8(/`8//N81/V85/i87/l8:/^8?/Y8E/}8C038G/R8G/@8K/78O/+8R/)8U#-0w6u0p6r0e6r0c6w0g6|0p6~0x6{0w6u#-.S70.Z7,.S7).F7,.>7+./7/.@76.S70#,204v234w2A4t2L4p2L4n294q204v#-254X284S2J4R2E4N2A4N244R214U254X#|1p4E1q4B1Q461L401J4.1J4(1M3}1Q3}1P4$1S3~1R3{143w1,3t1;3v1?3t103q1)3q1)3s1$3p1)3o1%3h0z3`0y3c0t3f0v3a0x3_0x3Z0p3N0r3U0m3Y0k3b0j3^0l3W0e3X0l3U0l3L0o3K0r3>0k350a320Y3,0T3,0O3(0N3#0C2x082m062f082_0A2O0A2J0E2?0E230B2-0?2,092-082104240(2I0*2P0(2U/z2^/v2`/l2Z/e2a/_2c/S2b/J2c/>2a/@2^/@2Y/B2W/@2V/;2W/72U/02U/)2[.z2Z.s2].d2Y.Z2Q.P2M.K2H.H2D.H2=.K24#8.K24.G23.729.22E.,2K-}2X-v2]-n2]-h2T-`2W-Y2Z-T2e-E2q-32q-32l,q2l,J2x,K2z,22x#B,22x,02},*3),#3*+~3-+x3.+u30+k31+i33+h39+^3D+U3R+U3T+I3a+G3i+B3n+D3v+D4#+A4-+E46+G4I+E4W+?4e+@4g+O4c+T4Y+W4]+R4m#-%m1S%s1M%j1G%h1I%f1O%h1R%h1U%m1S#*%g1Z%c1X%`1[%a1]%g1Z#*%_1_%_1^%Y1^%Y1_%_1_#*%R1d%U1`%Q1`%O1c%R1d#)%D1i%C1f%@1h%D1i#+$U6-$^6,$_6($X6%$K6+$U6-#,()5o(/5n(45k%{5b%v5e%t5j()5o$0*^5N*N5U*L5_*?5g*85p)y5q)m5t)W5~);6*)-6)(h62(]60(_6)(M6$(85{(66$(;60(G63(D66(660(/6*%{5}((5x%y5p%d5i%a5e%Q5`%N5Z%B5V%:5V$x5M$g5J$f5L%+5Y%75Z%=5_%K5e%U5k%V5r%]5x%P5u%M5w%G5s%A5x%>5u%95z%/5v%)5v%(5|%*6#$~6)$q6%$b6.$a64$Y68$^6?$f6D$i6I$q6J$x6I%$6M%.6M%56P%36T%.6V%56Z$~6X${6U$t6X$e6V$V6Y$R6^$E6d$j6m$r6m$q6h%,6h$~6n$r6r$a6{$R7#$X7*$k7*$w7/$z74%*78%H7?%Q7>%a7D%p7A%x7=%|7?(37>(27;(C79(M7:(~75)177)L72#.#z6P$$6N$,6O$?6K$66H$*6L#{6K#y6L#z6P#0DH4oD@4hD74hD64^D14XCw4[Cp4ICV4CC`41CX4.CY4)#0CY4)CR4*CM4.C-4/C)4.Bu42Bo40Bn4*B]4-BV4,BT4(#4BT4(BA3yB;3rB83rB53vB(3wB$4#A{4#A|4/Ap46AR44AI4>A.4J@n4D@o3x#+@o3x@j3x@c4#@[4(@O4$@K3}#6@K3}@J4#@M4)@K4-@?40@:49@44=@44@@?4?@?4F@H4H@P4G@R4P@P4W@F4V@>4X@(4R#W@(4R?}4T?~4Y?x4`?p4`?h4g?m4o?k4q?s4|?}4v?~4}@95.@I5.@l4}@w5%A-5(A94|A=5#AK5#AN5*A>51AG55AE58AO5;AH5CAL5FAs5JAx5LB75PBA5TBS5RBV5GBa5JBn5FBm5ABw5AC65KC25HC@5@CV5$C]5+Cj5#Cy5(C~5$D)4zD04xD44tDB4uDH4o#-BT4(BW4%BN3zBV3vB^3yBj3tB]3lBT3m#0BT3mBP3mBO3pBQ3uBC3rB:3fB23gB/3bB73`B93XB33M#%B33MB$3P#3B$3PB$3VAi3`AV3lAQ3vAM3xAC3wA?3yA>4%A/4-A%4%@x3}@z3x@o3x#@JP.yJu.lK%.bK).[K9.UK=.PK3.OK5.HK?.BKE.6KK.6KK.2KR.0KO..KZ.*KY.%KR.$KP.)K=.,K/.8K).AJv.FJh.@Ji.7Ja.4JP.6#%JP.6JP.y#/Km.nKq.kKr.fKo.cKk.mKa.uKY.xK[.zKi.sKm.n#8K`.XKT.SKO.SKA.YKB.]KK.ZKP.[KR.aKS.aKT.[KZ.[Kc.cKb.iKh.jKj.hKj.bKg.[Kb.ZK`.X#.L).^L5.QL4.NL1.ML-.QL(.WL$.`L(.aL).^#HJP.6JG.?J=.AJ:.>J-.>J1.FJ8.IJ5.TJ0.]Iw.fIo.fI`.pI].kIX.jIV.nIV.rIN.wIY.zIa.zI`.}IP.}IL/)IC/+I?/0IM/2IR/5Ic/1Ig.wIr.qIz.|J+/(J4/(JE.{JP.y#%Ha.8Hb.3#+Hb.3HZ.,HR.)HQ.+HV.4Ha.8#+Ie.MId.UIh.]Ij.YIj.TIe.M#?Gr/dGl/ZGs/QGr/LG}/CGq/BGn/:Gn/1Ge/*Gd.zG`.kG_.nGS.jGO.pGH.qGC.tG6.pG2.uF}.vF|/)Fw/,Fr/4Fq/>Fr/GFx/N#2Fx/NFy/GG$/BG-/DG3/CG9/HG?/IGH/FGP/HGU/VGY/ZG^/fGr/d#,I3.wI?.tIB.lI9.qH~.qI$.wI3.w#+Ht.mHm.oHk.sHu.tHw.pHt.m#2H~/PI#/JI+/II,/EI+/=I$/>I#/6I)/1I$/0H|/6Hy/DH{/LH~/P#PHK/CHW/CHb/JHc/HHZ/>HS/;HI/>H//;H-/4H6/+H=//HO/3HO/.HJ/0HF/*H=/$HG.sHE.pHN.dHN.^HH.ZHD.^HI.fH?.bH=.eH>.iH6.oH7.yH0.vH1.[H+.YH%.]H*.fH(.pG~.pG{.wH#.~H+/;H-/@H6/GH?/DHK/C#+H0.*G}.1H,.3H5.-H4.+H0.*#.H:.=HB.=HK.AHJ.:H:.8H,.9H,.>H4.@H:.=#-Gv.>G|.?G~.:Gf.7Gj.=Go.>Gr.AGv.>#9Fl.RFm.NG$.MG).QG;.MG@.FGO.DG[.>GP.9GE.?G0.?Fu.EFn.FFj.DFW.HFU.MFL.MFS.WF`.VFl.R#BFB/.FC/%FG.|FN.{FS.tFQ.hFP.WFE.WF=.aF/.iE}.wEp/2Eh/;Ea/LEW/SER/[EJ/bE@/mE?/rEU/oEu/OF$/OF./HF4/@F;/:F7/2F>/.FB/.#,1a);1i)/1v)(2*)$2$({1v({1q(~#(1q(~1a(~1a);#*2w+m2r+Z2r+P2o+M2o+G#L2o+G2n+B2{+82y+13$+-3#+(2v*u2g*p2R*n2G*o2I*i2G*a2I*[2C*X27*V2.*Z2**W2+*M22*J27*N2:*H21*E2)*?2(*42#*/1v*/1n*)1k)|1u)u2#)s1{)j1o)d1i)W1`)S1[)O1_)D1e)>1a)?#P1a)?1?)B1:)H1:)O13)O10)R1/)^17)b1:)i19)n1?)v1B*)1A*/1F*11E*51@*71C*;1?*@1;*K1A*M1?*Z1D*n1J*q1G*{1G+*1N+11N+91T+D1T+M1Q+O1M+a1S+l1R+u1U+~1],.1d,41a,81c,;1c,M1n,R1q,]1p,`#,1p,`1x,i2+,f21,_25,g2B,g2C,e#02C,e2V,S2_,R2k,J2u,F2w,B2m,23(,.30,/39,73;,A#+3;,A3A,C3F,=3F,435,*2w+m#01q(~1n(z1f(w1H(|10)-0|)91G),1L)11O)81Y)=1a);#-1V-91[-21]-+1c-%1_,w1e,l1i,^1p,`#H1a)?1W)?1J)81H)/1D).17)20z)?0v)F0y)L0t)R0s)d0w)n1()v0s)y0|*%1#*811*416*J1/*M1,*@1$*B1,*d11*j1.*t1-+#11+$1?+G1D+V1A+f1D+n1C+z1I,-1Q,m1N-2#(1N-21S-41V-9#9=z.?=v.@=i.>=f.==c.5=f.1=c-u=l-o=o-q=p-f=h-g=a-p=X-r=V-w=P-t=H-u=D-z=8-z=8-}=4-~#9=4-~;}-|;}..;z.2;y.8;z.?;x.C;x.I;l.I;m.M;h.M;g.K;a.J;].B;W.D;M.A;G.J;A.W:}.W:r.U#%:r.U:q.X#):q.X:s.Y:u.a:y.c#4:y.c:|.b;#.f;*.f;+.c;/.a;>.p;>.x;B/(;M/2;N/5;P/=;Q/K;V/W;W/^#2;W/^;W/e;[/j;b/m;p/f=#/c=)/j=./i=9/n=>/l=G/p=T/n=X/o#+=X/o=_/g=c/f=p/i=s/e={/^#-={/^={/Q>#/P=x/J=r/@=q/7=o/3=o/,#(=o/,=l/)=i.w#(=i.w=l.r=l.f#)?5/(?//0?//V?8/b#+?8/b?:/e?B/f?K/m?X/m?u01#(?u01@$0A@$0T#0@$0T@40W@80Z@=0Z@;0L@,0#?}/p?i/W?E/=?9/0?5/(#*>A//>A/:>L/M>G/_>B/f#%>B/f>O/r#0>O/r>T/p>T/k>X/g>`/g>l/_>{/]>~/a?-/f?1/b?8/b#-?5/(?..~?+.z?(.y?$.r>}.n>{.h>w.d#*=;03=00;=10G=+0M=*0Q#2=*0Q=*0T=$0W=$0^;~0a;z0a;~0i;}0m=$0p;~0r=+1$=41#=31N#)=31N=31R=@1R=@1g#%=@1g>`1g#+>`1g>c1]>a1Z>b1P>f1D>o1>#+>o1>>j17>c16>`13>Y0w>Z0s#,>Z0s>U0a>O0[>I0O>E0L>B0B>B08#C>B08>B0A>@0A>?0I>90M>80T>90]>40]>40Z>.0Z>00W>10Q>%0D={0C=s0I=o0G=n0D=i0B=i0@=_0@=]0B=U0B=R0A=O0B=H0J=A0I=:0:=407=;03#1=*0Q;}0P;x0L;q0A;h0;;Z0;;[07;R00;E0,;A0/;?0,;60+#/;60+;70.;309;.0;;)0A;+0F;80F;20O;20];.0d#3;.0d;/0h;)0i;)0o:~0s;)1$;51/;61=;:1R;=1V;81Y;81];41`;21p#(;21p;=1u=31N#*1A1O1A1F1?1D1A1A1A1>#21A1>191@1.1@1*1>0~1A1#1E161B1:1E151I151M1/1N111Q1A1O#71A1O1B1Q1J1Q1R1N1T1K1Z1K1Y1H1_1H1d1D1`1@1Z1B1R1B1M1@1K1B1H1A1D191A1;1A1>#0E/8LEE8OEY8IEq8@En86EX85E;87E*8;D|8CDo8EE/8L#+F18:FL84FI80Ei8,E|89F18:#.J97tJU7tJz7oJr7gJL7gJ;7eJ%7lJ,7rJ97t#,K@7lKY7jKN7fK>7gK*7kK-7nK@7l#+JE7XJN7]J[7^Jj7YJk7VJE7X#.?V8H?z8J?|8G@18K@A8I?s8B?h8D?n8H?V8H#%=(5I;d5J#(;d5J;f5O;t5R#(;t5R=)5O=(5I#;@U7]@n7e@k7jAJ7vAl7wA}7{B77|B?7xB77uAN7lA.7b@i7N@k7E@~7=@W7>@T7B@B7E@A7J@K7L@J7R@_7Z@U7]#:Jd5CJh58Jg5/Jv4mJg4pJa4bJj4VJj4OJb4UJ[4NJY4VJZ4aJY4lJ[4sJ]5%JV50JW5?Ja5DJ]5HJb5JJd5C#%IB4%I@4)#CI@4)I@4.IE4.IG4:ID4DIM4GIY4EIa4OId4ZIm4hI]4eIS4aID4aI@4jI34qH|4uHx4~Hj59Hb5>HR5AH75?H/59H456H451H/5-H$4}H$4xGr4rGf4v#?Gf4vGY4uGT4xGN4yG?4rG(4nFl4pFf4uF[4zFQ4{F:4xF,4|F*5*Eo5-Ed51EX5%E]4{ES4tE94wE24|E(4|Dy5#Dj4zDV4rDL4p#%DL4pDH4o#,@(4R?}4L?t4J?j4@?s46?r4/?}3}#*?}3}?u3w?q3w?j3}?g3~#.?g3~?a4$?^4*?S4,?M4+?L4,?>41?$45?#43#/?#43>r4=>f4A>^4F>e4H>m4P>h4T>v4X>v4[>m4Y#:>m4Y>n4^>s4a>|4b>~4e>|4k?$4p?$4s>k4v>e4{>]4y>P4}>P5#>L5)>D5*>C5->F5/>@54>154>/52>+52#4>+52>$5=>05=>45@>15B>*5D>+5F>%5H={5N=}5Q=|5V=r5X=m5W=k5Y=a5]#(=a5]=]5g=W5j#*=W5j=[5m=X5v=`5|=_5~#(=_5~=j6)=`6.#0=`6.=~6B>(6G=s6N=w6T=n6[=u6e=j6p=s6x=c7#=e7,#%=e7,=~71%q=~71>.74>@7.>[7,?(6z?06v?06o?#6j>o6g>A6o>96m>J6f>K6V>a6Q>b6U>[6Z>c6^>{6W?)6Z>}6b?:6l?D6k?N6h?S6o?K6u?P6{?I7%?f6}?k6x?_6w?_6q?f6n?v6p?x6v@W7*@`7)@U6}@b6|@i7#@|7$A17*A=6~AI7*A>70AD74Ab70B:6|BB7%B77,B67/B*70B.74B(7=B(7@B:7IBB7RBI7TBe7RBg7LB]7DBd7ABg79Be7+Bp7#Bk6xBW6jBc6iBg6lBr6oBu6tB~6yBx6~B|7+Bq7,Bo71Bw7;Bj7DB|7KBz7RC#7SC*7MC$7CC17BC,7IC>7MCS7MCf7GC]7PC[7ZCm7^DB7^D97dDF7jDQ7jDf7oE$7qE)7sEE7tEM7rEd7wEw7wEy7|F)8$FB8*FS8%FE7~F]7}F_7xFi7zG,7zGC7uGK7qGI7lF}7dFu7aG67]G@7_GE7WGJ7ZGZ7]G{7ZG}7UHN7THO7[Hu7ZI+7TI07NI*7JI67BIG7>IQ7HIb7DIs7GJ,7CJ37FJE7EJ=7NJK7RKM7LKV7FKq7>L@7@LT7?L]7:L[72Lh7/Lv71M.72MA70MT71Mg7(Ms7+Mk72Mp76N573NK74Ni7/##7+#Y6s#X6m#`6j#]6r#x6p$26g$(6b#r6a#q6W#m6U#d6U#[6X#N6[#L6a#B6b#56a#06d#26h#$6f#+6a##6]Nw6]Nj6WN]6XNf6SNl6KNq6HNr6DNo6AN]6CN66:Mr6,Mn6(M`6/ME6%M@6+M66$M(6(M#5{Ls5qLt5mM#5kL~5]Lt5[Lp5SLt5OLc5IL_5>LO5;LL50L>5%L95.L/5TL45cL>5iL>5mLN5pLr6,M*64M26DM$6CLz69L`6.LW6;L=67K}6%L+5zK`5wK`5~KP6$KC5{J~5|J]5yIn5MI~5LJ)5FJ35DJ95IJE5HJS5=JT53JL5)JK4wJG4gJ74XJ34QIl43I^4-IW4-IQ42IC4+IB4%#.##7E#/7F#>7C#=7A#27?##7>Nl7>Nj7A##7E#)>;4N>?4P>I4N>L4K#0>L4K>Q4H>[4I>Y4E>N4C>A4>>:4@>=4D>24G>>4M>;4N#*0P2>0]2>0]2;0Q290P2>#+0]2@0e2;0c240a250b2:0]2@#-0X2-0[2-0`1~0`1y0]1x0Z1~0V2%0X2-#/2R)D2_)I2g)G2n)K2v)G2s)C2e)@2a)D2W)?2R)D#6;48?;88B;H8C;v87;]83;W8+;N8);I7{;=7{;%8%;08*:{8-:g86:_8?:{8B;$8?;48?#/=e7,=i73=[77=L73=G7,==7%=27*=#7);s7/;m7,#5;m7,;g7,;f7#;R7%;O6{;F6{;46i;#6Z;(6V;#6R:u6S:n6I:o6;:u66:r6*:e5x#9:e5x:_5~:J5r:;5p:.5u:*6$:%6>:06D:L6M:`6W;16y;_73;u78=+77=:7@=N7@=a7B>$7:=s77=~71#0=X8C=I8==+8;;h8>;f8@;W8A;L8E;l8H;z8F=*8I=X8C#-==8,=$8%;n8*;u8,;o80=*82=.8.==8,$:418]4T8c4x8c5+8f5O8g6G8f7-8^6t8Y5p8X5u8V6?8W6_8T6r8W6z8S6o8N7/8Q7a8U8#8S8+8O7[8H7V8E758D7M8C7885788)7E7}757|6~7y777t797k7.7k7;7b7#7a717]7-7Y6k7W6x7P6x7L6d7P6_7M6m7K6z7E6}7=6l7:6W7D6Z7>6N776x766A7$5q6|5g6x5X6n5B6g4y6b4p6Z4p6S4k6M4Z6E4_6=4T6*4F6)46623|623s673l6B3Z6N3U6U3S6_3E6h3I6o3B6s3L7#3[7(3`7,3b743G7.3:7139783>7>3]7;3B7E377D3/7G3:7P2z7f2m7j2m7n2Q7t1b7t1D7}1_8$1s8%1H8)108-11811~8;2(8@1g8C1p8G288N2H8O2D8T2{8X3A8X3L8U3g8Z4I8S408X418]#-B?)eBF)bBO)`BP)^BM)YB=)XB=)_B?)e#+Ha.8Hb.:Hj.>Hu.?Hx.>Hb.3#-;A+};F,(;J,#;L+{;W+y;]+y;f+~;f,J#6;f,J;i,I;o,?;n,8;p,5;w,6=%,>=),C=.,E=7,A=@,A=G,C=I,K=O,L=U,V=_,_=m,f#%=m,f>#,d#)>#,d>,,N>+,C>+,@#->+,@>$,A=},A=z,9=z,6>$,0>,,1>.,6#%>.,6>5,6#?>5,6>2,$>/+{>$+u=t+d=a+R=Y+N=I+I=H+G=B+H==+F=1+H=%+G;n+B;h+>;c+>;_+A;[+B;V+F;V+E;U+M;Q+T;T+V;T+^;A+}#/=i+y=d+}=`+z=T+p=]+i=`+j=b+m=g+n=l+v=i+y#:.K24.E1~.C1k.J1X.Q1Q.W1F.c1D.g1?/+1G/11K/61]/I1b/W1b/Z1`/Z1Z/T1U/R1N/T1M/P1A/M1C/K1C#*/K1C/I1C/F1=/D1>/C1;#//C1;//1;//16/*16/51-/41*/(1*.}0|.~0z.}0t#`.}0t.l1(.d1+.P1$.#15-t1=-d1A-`1E-T1K-M1V-P1W-O1Z-Q1^-Q1a-J1o-12--(21-%23-(29,w2B,u2I,o2I,e2T,d2W,Z2g,[2k,S2o,P2n,J2q,I2m,K2a,Y2R,[2N,]2N,_2H,k2=,n22,t2),t1~,y1~-%1u-%1s,{1o,x1u,e2(,e20,d25,W2>,V2;,M2A,G2G,L2G,P2K,P2P,I2W,C2Z,22x#-2w+m2}+n3-+f31+f3D+Z3J+S3F+N3H+H#-3H+H3D+B38+;30+>3++=2|+B2u+A2o+G#23;,A3?,L3?,R3:,T37,R33,R31,`3/,c3(,f2~,d2t,f2t,t2q,y#>2q,y2t,{2s-%2v-+2x-32v-92p-=2o-A2q-G2]-G2Y-S2[-S2Y-a2S-d2M-d2B-i2>-m22-n2%-w2(./1u..1g.$1d-}1W-}#91W-}1Q-|1M-}1M.21E.,1;.,17.211.213.71-.>1).G1,.I1,.M12.P11.U13.Y14.^1A.e1J.h1S.h#31S.h1X/.1V/41R/71R/?1W/A1Y/@1Z/D1T/E1T/K1h/K1l/N1p/E1r/G#61r/G1x/A2$/B2%/E23/I24/M2;/P2;/R22/S21/a2-/d2//d2?/a2B/c2T/h2X/l2W/o#42W/o2]/o2_/m2^/i2a/g2d/c2a/_2_/V2c/L2i/G2n/G2o/I2v/K2z/M3(/M#*3(/M3-/L3-/S36/S3=/Q#-3=/Q3A/O3D/R3F/Q3H/O3M/O3P/S3Y/e#X3Y/e3^/e3f/M3k/K3l/D3d/;3g/83y/73y/-4%/34E/)4J.~4H.x4T.{4h.v4w.v5,.n59.c5A.`5J.`5N.[5S.I5O.75;-}54-q5--i5*-h5%-a5(-M4~-64{-24y-#4o,r4n,h4e,c4c,]4W,]4H,X4@,T44,Q4),I3z,?3y,73z,13v+|3o+w3d+e3S+X3O+N3H+H#-2q,y2q,|2h-%2_-(2L-#2G,v2G,p2C,e#.1V-91]-E1X-M1Z-Q1Y-T1^-Y1^-j1`-m1W-}#31N-21D-71C-;1/-F0o-X0k-a0l-d0d-q0H.J08.U0=.Y07.d0:.k0C.q#20C.q0D.m0A.j0B.g0J.f0N.a0T.f0U.l0].u0i.y0t/)0w/00u/7#10u/70x/81,/,12.|1:.{1@.}1D.|1J.|1R.x1K.n1N.m1S.h#+0u/70l/>0i/=0a/>0^/B0Q/H#20Q/H0P/K0T/L0S/Q0V/T0[/U0d/a0`/d0b/j0`/s0b/u0`/~0[0)#+0[0)0]0.0a0-0c000`060a08#30a080g070n0?0r0@0t0L0z0Q1$0Q1%0S1/0R1;0Z1@0_1D0_1G0[1E0X#:1E0X1>0V1;0Q140K100>150=1905190+1;0*1>0%1K0(1Q0%1X/x1j/z1n/x1j/o1i/h1n/[1i/V1o/P1r/G#80[0)0X0,0V020X040O0;0J0:0H070B040A020F0,0B0*0=0)0:0/090-060.04020)040)020%03#+0%030(090*0:0(0=0(0A0,0B#00,0B0/0>0/0;040;07090G0?0J0B0P0B0O0A0Y0>0a08#30%03/|05/z08/{0=/q0B/p0E/m0G/n0D/l0B/f0E/e0G/f0N/d0O/f0Q#+/f0Q/g0R/n0P/p0Q/x0M/z0O#(/z0O/}0J0,0B#)/f0Q/Q0d/R0f/U0e#0/U0e/[0h/Z0m/`0m/b0o/e0m/k0s/n0w/s0u/|0y0$0y#.0$0y/~0v0#0r/|0k/|0_/{0^/z0V/x0T/z0O#(/U0e/S0h/P0i#*/P0i/Q0m/O0n/I0m/@0s#)/@0s/C0v/B0z/L1$#-/L1$/O1(/Y1%/c1)/i1(/m1)/s1%0$0y#*/P0i/O0f/I0g/;0j/80l#)/80l/?0q/>0s/@0s#(/C1;/B1(/E1(#)/E1(/H1$/I1(/L1$#(/80l/-0n.}0t#*/K1C/K1B/M1A/J1./E1(#E1E0X1D0U1?0T1B0P1B0J1=0E1A0=1E0=1H0E1D0H1D0P1P0T1O0X1S0]1V0U1^0T1e0O1e0L1y0L1~0H2,0G220J220L2K0M2C0J2F0E2N0E2V0@2W072]072a05#-2a052X0/2X0+2[0%2R/~2S/y2P/w2W/o#+2a052h012n0*2n0#2r0#2|/w#-2|/w2z/n2t/k2s/d2w/[2z/[2|/V3(/M#*2|/w3./u3//w37/w3B/u#*3B/u3=/l3>/e3B/_3=/Q#)3B/u3M/q3X/i3Y/e#*:34r:84o:G4m:B4f:A4_#-:A4_:>4]:84^:94[:14U:14Q:64R:94N#,:94N:94K:=4G:84D:;4=:B4::@46#*:@46:6409}439n409m4*#+9m4*9a4(9U4-9Q4+9?4/9:43#39:439@499B4N974Y9/4_8z4c8y4j9,4l9>4i9:4u9D4p9[4x9_5$9h5(#+9h5(9j5#9n5#9z4v:#4w:.4r#%:.4r:34r#,:M4+:T4/:V4%:R3y:N3{:K4(:M4+#00C.q0H.x0F.}0B.x0;.}0>/#0=/.0@/00F/>0E/B0Q/H#-1x1C1}1B2#1@1}1>1o1=1o1B1p1C1x1C#/0_1C0f1B0k1@0m1=0f1=0c1:0]1=0W1@0X1C0_1C#E0.1s0@1r0I1o0M1k0W1l0j1_0s1]0r1Y0z1Y1%1U1$1S0y1Q0]1Q0d1V0`1Y0Y1Y0U1]0S1c0M1c0A1g031i0/1k031m0)1n/|1i/x1i/v1f/r1e/m1f/y1o0.1s#-=m,f=g,k=_,l=[,r=[,v=W,w=L-(=C-8#,=C-8=T-6=d-E=g-F=h-J=n-N=v-O#.=v-O=v-K>#-K>,-G>0-F>5-C>4,x>/,p>#,d#-;f,J;f,i;p,i;p-2=--6=1-2=7-6=A-8#%=A-8=C-8#.;A+};9,+;5,2;-,S;,,f:},r:u-+:m-4:l-=#-:l-=:w-A:~-@;*-;;U-=;]-7;u-6=--:#)=--:=5-===-;=A-8#*7W0k7S0s7N0v7R0x7Y1*#,7Y1*7^1.7c1-7h1/7m1/7y1)8+0u#)8+0u8.0i810f820_#)820_8+0`8(0^7v0a#(7v0a7d0a7W0_#%7W0_7V0g#07V0g7`0f7h0j7p0h7u0j7s0m7l0k7h0n7e0n7c0k7W0k#28+0u8/0w800}840}8:0z8A0|8E0|8G0~8p0~8r1+8p1,8f2+8v2+#+8v2+9a1X9d1S9n1O9o1I9z1J#,9z1J9z129t1+9s1#9]0|9X0y9R0x#39R0x9K0x9I0z9C0y990u9.0j9*0h9#0j8|0g8{0`8s0W8s0T8p0P8q0J#+8q0J8k0G8i0K8d0J8c0G8V0H#18V0H8S0K8S0N8R0O8P0N8R0T8K0^8I0^8@0X870]820[820_#%8O2D8v2+#-7Y1*7X107[157^1?7Z1N7[1S7Y1X7S1]#%9j/z9b/x#,9b/x9_0#9`0=9^0?9]0D9V0K9W0P#*9W0P9Z0Q9]0U9b0V9e0Y#)9e0Y9h0]9k0]9s0W#-9s0W9s0S9u0M9s0I9t0G9l0=9j069j/z#(;.0d;+0c;+0`#9;+0`;)0`:|0k:z0k:r0e:e0i:b0g:[0h:U0d:P0c:D0h:?0f:90f:50j:+0n9{0l9x0j9w0e9t0a9s0W#,9e0Y9e0a9X0d9X0h9R0o9Q0s9R0x#)9z1J:.1N:L1c:o1v#):o1v;#1q;*1l;21p#2;+0`;/0[;-0V;#0N:w08:q04:l0%:f/}:`0(:[0%:U/|:R/{:K/k#.:K/k:A/g:=/h:8/e:0/f:+/l:%/s9z/z9j/z#-;60+;1/{;./y;./j;3/e;7/[;=/X;>/Q#);>/Q;=/K;,/P:z/Q#%:z/Q:h/Q#%:h/Q:V/Q#,:V/Q:X/Y:T/`:O/b:M/g:K/h:K/k#%9b/x9Y/v#-9Y/v9T0$9S0+9U049S089R0H9N0M9N0P#%9N0P9W0P#(9Y/v99/j90/m#+90/m91/q9-/z9/0+9303910B#(910B900P9N0P#*8q0J8|0B9#0E9*0E910B#)90/m8y/o8m/m8Y/g#*8Y/g8Z/t8P/|8R0$8R0.#,8R0.8S0.8S048X078S0D8T0G8V0H#-8R0.8O0.8M0*8J0*8H0,8I008D068@05#-8@058=048;0?860F8.0F8)0D8$0?7{0:#*7{0:7r0E7m0H7l0M7h0P#+7h0P7l0U7o0U7v0X7u0[7v0a#)7h0P7b0U7^0U7W0_#(8Y/g8L/k830##(830#860+8@05#)830#8)0*7~0/7{0:#);W/^;I/`;C/Z;>/Q#,=;03=A0/=A0,=L/|=O/v=V/s=X/o#(:y.c:u.g:n.a#%:n.a:f.k#6:f.k:n.q:j.w:m.z:t.{:u/$:z.{;).z;,/#;-/,;,/3;%/9;,/F;)/H:|/G:y/L:z/Q#):f.k:T.~:N/.:U/D#(:U/D:h/E:h/Q#(:U/D:S/F:V/Q#->5.5>9.0>=.(>8-w>:-o>7-k>4-b>9-_#(>9-_=u-V=v-O#*=--:;z-I;z-j=5-j=4-~#5>H-x>E-p>H-c>K-c>O-`>S-X>T-K>O-I>L-B>F-H>E-O>G-T>G-X>C-Z>@-Y>9-_#;?(.*?*.#?+-]?--W?*-P?$-I>z-C>e-9>J,}>I,v>N,n>P,f>R,f>P,W>R,U>Q,Q>L,M>7,D>3,A>4,=>6,;>5,6#%>.,6>+,@#%:q.X:n.a#2:l-=:k-C:q-Z:v-h;#-s;$-z;$.$:}.):x.5:{.;:v.M:q.S:r.U#)=i.w=o.v=r.|=x.{#%>S2z>Q2w#,>Q2w>N2x>L2r>N2q>L2o>K2m>P2n#(>P2n>P2j>K2Y#%>K2Y>E2k#(>E2k>H2n>M2~#%>M2~>T3$#%>T3$>S2z#%>M2~>V33#*>V33>Z33>]3/>W3+>T3$#K@,-n@2-c@3-V@6-R@5-M@3-J@0-P@.-M@0-E@/-A@,-?@+-5?n,I?],B?N,H?L,M?K,V?G,_?G,f?H,n?M,o?M,s?R,z?S-%?N-2?N-;?Q-A?R-H?f-L?t-X?w-^?v-b?z-a@#-h@$-n@)-s@,-n#%>Q2w>P2n#%7V0g7W0k#-:U2b:Q2t:B3$:A3.:G34:J3=:H3F:J3K#4:J3K:U3P:]3N:]3I:e3M:f3K:a3F:a3A:d3?:c35:]30:^3+:d3+:f3$:j2~#*:j2~:i2w:Y2m:Z2d:U2b#38O2G8O2R8`2Z8s2_8v2d9(2h9)2o9.2p932t9A2v9C2z9@2|9;329739#097399B3?9M3A9S3E9^3H:#3K:*3I:43M:?3M:C3K:J3K#0:U2b:Y2T:W2K:W2::S26:Y2/:Y2*:^2#:c2%:k1|:o1v#(>S2z>_2v>s3%#%>s3%>w2u#->w2u>a2n>k2d>h2b>f2_>^2^>W2V>L2X#%>L2X>K2Y#+@B1}@D1~@D1{@L1}@Z1|@p26#%@p26@r22#%@r22@s2*#+@s2*@n2*@m1~@o1|@j1z@g1n#)@g1n@e1l@F1q@B1}#,@92)@820@;25@?26@B23@B2-@@2%#(@@2%@=2%@92)#%?w2_?{2P#)?{2P?t2O?r2T?i2U#(?i2U?p2`?w2_#+>s3%?/31?33>?23F?73H?=3N#*?=3N?B3P?M3O?Q3L?V3N#2?V3N?]3B?d3??e38?`34?]3-?d2}?p2x?u2p?t2i?w2i?w2d?}2^#%?}2^?w2_#*?i2U?U2V?82k?)2r>w2u#;@s2*@w1}@}1zA01wA71nA;1lA;1jA.1VA)1WA%1TA$1OA$1G@{1G@u1D@t1?@r1=@l1=@h19@h15@c12@]13@Q10#%@Q10@F1H#)@F1H@e1R@l1g@g1n#)@p26@s29@t28@r22#*MN-KMT-EMQ-DMN-HMN-K#*MJ-MMH-XMM-UMO-MMJ-M#*F/0]F,0iF30qFA0sFJ0r#)FJ0rFR0nFW0uFa0q#,Fa0qFc0jFb0^FP0VFT0PFJ0OFA0K#(FA0KF80LF/0]#3F/0]F$0aEw0aEy0iEp0iEo0^Eg0FEg0>En0>Er04Et0+Ey0$F#/~F*/y#+F*/yF%/uE{/tEz/yEr/}Ep/|#,Ep/|El0#Ej0*E`05E^0/E[04Ea0E#1Ea0EEk0YEg0cEf0mE]0zE`0|Ed1+ET1BEX1DE^1OEe1PEp1V#5Ep1VEt1SEu1ME|1MEy1BEz18F*1?F-1=F31>F51AF>1@FE17FF1-FN1#FM0vFJ0r#(Ep1VEr1ZE{1a#*E{1aE|1_F%1_F$1jF+1l#0F+1lF51ZFB1ZFF1QF@1NF=1KFI1EFX1/F`1(Fc0{Fa0q#5Ea0EE`0MEc0TE_0ZE`0fE[0kEV1*ER12E@1$E31)E616E41@E,1LE.1OE(1QD{1Y#)D{1YDz1bD~1`D~1g#4D~1gE)1jE(1nE*1qE*1|E21zE72(E72-E>25E=2;EJ2CEQ2AEQ2GET2IES2M#3ES2MEY2ME]2GEb2EEb24EW2,EV1zEb1|Ed1rEj1pEg1hEs1cEz1eE{1a#.F+1lF01nFC1oFK1uFP1qFY1oFX1iF]1eFg1c#4Fg1cFY1YFQ1PFO1IFa10Fj1*Fp0|Ft0iFs0WF_0JFV0AFJ07FF0>FI0EFA0K#%IB4%IB4%#-IB4%I>4(I63{I63tI+3mHz3iHy3cI)3]#*I)3]I%3ZHv3YHr3THm3S#/Hm3SHh3UHd3SHc3UH^3WHc3^Hb3_He3eHd3gHY3j#/HY3jHb3qHm3vHt3}Hx3zI%3zI$4#I54)I94/I@4)#2I)3]I13PI43JI43>I038I%36Hy32Hp31Ho36Hq3?Hl3IHt3KHm3S#NGf4vGY4dG[4`Gb4bGl4`Gt4dG|4`H+4XH*4UG|4VGm4UGf4RG_4KGO4GGE4BG44EG.4?G346G#4.Fs4*Fd4*FS4$FH3{FC3~F63~F%4*Ew4,Ej4*EI4,ED42E?4;E84>E,4DDl4GDi4KDm4WDf4`DW4dDN4iDL4p#:D~1gDx1wDv1wDt1qDo1vDr1|Dv1|D{2+Du2,Db2.Da25D]25DT29DP23DW2-DQ2*DO2$DU1}DS1wDW1pDX1h#IDX1hDW1dDD1bDD1YD?1TD01MC~1ACm13Cm1/C_1)CY1(CV0zCY0eCU0[CU0JCO0ICK0ACN0>CE0:CA04C=01C30:C*0SB|0bBw0uBn1)Bg1JBg1VBe1aBV1ZBO1[BB1hBF1lBC1oB71x#9B71xB>2#BT2#BR2-BM22BL2:BE2?BP2JB]2IBg2TBm2_Bw2iBw2pC$2vBx2{Bp30Bu34C+32C634C@3=#-C@3=CK30CJ3(CN2}CN2xCG2yCI2nCb2a#.Cb2aC[2[CW2RCx2DD,2BD22=DF29DO29DO2I#(DO2IDU2KDV2C#,DV2CDV2AD`2=Dg2?Dw2>Dx2EDt2H#.Dt2HD|2IE+2PE72WE@2TEG2YEL2REH2NES2M#.D{1YDu1iDq1oDh1oDi1kDf1eDa1gD`1fDX1h#*DV2CD^2JDc2MDp2JDt2H#.Cb2aCf2cCn2`Cx2YC~2WD%2RD/2PD72LDO2I#*B71xB/1zB,2(B#2/AM2,#-AM2,AQ27A`2>A_2BAZ2DAY2MAP2QAG2]#?AG2]AW2WAb2YAh2WAj2ZAq2YA~2^B#2fB*2lB22lB32oB;2pB?2oBC2rBC2xBG2~BM3%BI3-BS3-BV30BU34BZ39BW3CB]3GC#3M#)C#3MC,3IC/3AC@3=#5B33MB63LB?3OBB3NBE3RBK3RBN3WBR3[BW3YBV3VBY3UBX3MB]3IBe3LBl3QB}3P#%B}3PC#3M#-AG2]AP2fAO2mAG2nAC2}AH3(AC3*AJ3>#/AJ3>AT3:A]3;A_3AAg3BAl3EAn3MAw3OAx3SB$3P#,BT3mBP3jBF3lBE3fBO3gB]3dBp3e#*Bp3eBr3[Bv3]B|3ZB}3P#0CY4)CW4$CG3{CD3wC63vC23oC(3qB{3oBq3jBs3hBp3e#0AJ3>AI3GAB3GA53PA-3Q@|3V@u3W@q3U@j3V@c3P@Y3N#3@Y3N@W3U@Y3a@Q3d@T3k@M3k@O3t@Y3q@b3u@Z3{@W4$@O3~@N3v@K3}#*?V3N?P3V?R3Y?O3e?V3h#)?V3h?X3d?^3`?d3^#%?d3^?h3_#,?h3_?t3f?x3g?{3d?w3_?}3Y@$3Y#,@$3Y@)3R@23P@93K@I3I@X3L@Y3N#2AM2,@}22@y2@@t2A@l2@@b2:@U2>@K2F@A2I@22`@-2_@$2b?}2^#(>V33>U3;>W3@#.>W3@>^3E>^3J>b3H>m3K>r3I>z3I?,3M?=3N#*?d3^?`3f?[3f?X3h?V3h#)?V3h?K3n?L3r?J3v#%?J3v?X3w#,?X3w?_3s?]3q?b3m?_3j?h3f?h3_#);m7,=06z=16k=46g#7=46g;}6d;s6];u6V;P6E;I66;P6/;Z6*;Q5y;F5v;B5e;=5[;05];*5T:x5T:u5^:m5i:e5x#0>+52=|51=y5/=y5*=l5+=i5-=e5+=C50=;50=55-=05-#,=05-=051=-56=358=35==05A=05E#+=05E=95E=E5I=H5N=P5R=O5V#%=O5V=a5]#+>m4Y>e4X>_4U>T4T>L4Q>L4K#*>;4N>*4Q>*4U=z4T=o4G#)=o4G=k4I=f4G=a4I#4=a4I=d4J=h4Q=h4R=q4Q=s4R=q4S=r4U=o4W=m4[=j4^=j4a=f4d=Y4h=P4e#,=P4e=L4e=I4c=?4`=94c=,4d=(4b#(=(4b=%4e;|4g#%;|4g=%4n#,=%4n=)4m=$4r=/4z=44{=54~=05-#,=%4n;w4r;p4p;k4q;e4o;`4s;[4r#/;[4r;V4w;N4w;N4{;G4|;E4y;@4{;@4~;85#;35(#,;35(;/5.;052;-57;*5;;-5>;*5D#*;*5D;N5O;X5M;Y5J;d5J#(=(5I=-5H=05E#*;H4d;G4`;A4`;C4^;@4W#*;@4W;>4U;44U;/4R;%4S#+;%4S:s4V:q4Y:g4W:f4V:_4W#(:_4W:U4Y:V4^#1:V4^:Y4_:_4[:`4_:i4^:p4`:u4`:x4^:y4_:x4f:{4g;#4l#+;#4l;,4i;64m;>4j;C4k;H4i#%;H4i;H4d#)=(4b;|4`;q4Q;i4O#(;i4O;c4P;Z4M#);Z4M;W4L;N4N;D4S#(;D4S;B4V;@4W#-;H4d;Q4a;Y4b;Z4d;i4f;o4i;z4f;|4g#*=a4I=`4M=`4V=S4d=P4e#*=o4G=o4D=j4B=g4C=e46#+=e46=V4;=K48=F46=*47=(4;#/=(4;=$4>=(4@=$4A;|4?;w4B;v4F;p4H;o4K;i4O#%;t5R;r5Z#+;r5Z;}5^=?5_=@5]=E5[=O5V#,;r5Z;r5c;w5i=$5m=.5e=65e=85m#)=85m=B5o=O5j=W5j#,=85m=95s=65r=/5u=.5{=I6#=_5~#+;35(;/5%;,5(:q4z:t4r;#4l#):V4^:K4a:I4_:A4_#(:34r:34v:14x#%:14x:35##+:35#:150:750:953:=5=::5A#,::5A:=5C:E5C:G5A:N5F:L5J:K5P#(:K5P:S5N:Y5P#,:Y5P:Y5L:d5J:d5F:o5H:t5K;*5D#)=e46=_42=[4+=_4##(=_4#=U4$=K3}#+=K3}=K3x=B3w=:3{=23x=+3x#(=+3x=*4#=#4(#-=#4(=$4*=#4+=%4.=+41=$45=#49=(4;#/=M3:=L37==36==38=03:=23?=73;=H3;=G39=M3:#)=K3}=P3{=M3t=K3s#;=K3s=?3t=23r=93l=43k=.3k=)3p=%3n=*3h=/3c=+3a=53X=53S=,3U=/3P=)3O=-3F=$3F;x3J;r3Y;i3d;i3g#*;i3g;m3l;n3o;q3q;q3s#*;q3s;x3t;|3w=%3v=+3x#C>W3@>T3E>X3I>R3H>I3J>B3D>23C>*3H=y3I=w3E=p3C=f3I=Z3I=T3S=M3X=R3a=L3f=W3o=g3p=k3w=~3v>03|>=4#>N4#>`3x>n3t>z3v?)3u?53z#(?53z?@3{?J3v#,=_4#=`3{=i3x=g3v=Z3u=N3m=K3s#*;i3g;a3n;`3r;b3|;a3~#*;a3~;`4%;d4,;e4*;h4+#(;h4+;l4%;m3~#);m3~;l3z;m3v;q3s#(;Z4M;a4F;]4C#.;]4C;X4E;H4F;C4F;A4D;>4F;:4B;O4/;X4+#%;X4+;V4*#/;V4*;>44;54;;74=;24A;24E;,4F;)4B;$4E;$4I#-;$4I;-4I;/4J;64I;64K;:4L;;4P;D4S#/:_4W:_4S:Y4Q:R4R:P4N:K4N:I4P:D4L:?4L:94N#(:.4r:/4x:14x#%9h5(9p5*#)9p5*9w5*:%5,:35##*9p5*9u5-9~5=:25A::5A#48L3~8S4(8V3}8d3~8g3y8b3v8b3n8a3m8`3h8[3g8`3a8]3Z8a3W8[3P8[3M#18[3M8W3J8R3L8M3K8O3S8N3Y8I3Z8G3^8H3e8L3i8N3s8L3~#+8L3~8L4+8H4/8V468|439:43#79m4*9m3~9d3w9V3u9U3r9O3l9K3d9O3^9I3Y9G3R9@3P983I8{3I8q3A8l3B8i3F8f3K8[3M#-8i5E8k5>8c548P5.8B5/8J5:8E5E8Z5Q#*8Z5Q8]5L8Z5G8a5G8i5E#-M@,pMM,eMI,cMD,fM5,pM-,zM2,zM@,p#*Lt.(Lw.#Lp.#Ll.+Lt.(#+Lp.1Ln./Lg.8Le.?Lh.?Lp.1#+Lh..L^./LZ.1L[.5Lc.3Lh..#*LZ.BL^.=LL.HLN.ILZ.B#,LA.LLE.ILC.HL?.JL:.NL:.PLA.L#FNW*bNN*UNF*QNE*TNA*UNF*^NC*dN7*hN8*lN@*oNA*wNA*}N=+,N0+9N++AN/+AN5+;N=+8N@+/NG+#NH+,NL+)NN*{NV*xN]*wNc*{Nh*zNc*kNZ*lNW*iNX*dNW*b#=Mh*>Mv*IM{*PN#*SN$*XN-*^N1*UN9*YN;*UN;*PN,*@N0*:N(*:Mz*7Mq*$Md)yMZ)yMT)|MI)}MG*$ML*.MY*8Mh*>#3K:*ZKA*YKB*MK>*JK=*BK9*EK2*>K)*?J}*GJ|*NJv*VJv*[K-*WK:*Z$wHl+XHX+PHV+KHS+GHD+FH:+HH,+FH$+AG}+AGs+:Ge+;GT+DGT+JGY+KG[+MG]+XG[+_GT+oGT+tGP+~GL,(GJ,0GC,=GH,8GD,BGI,?GL,:GL,@GD,NGH,[GG,bGK,iGL,bGP,iGf,tGk,uGm,tG{,xH$,{H+,{H6,~HD-3HE-=HL-FHP-=HU-?HQ-DHT-IHY-GHZ-NHc-WHh-YHh-]Hl-[Hl-^Hv-aH}-[I)-UI5-TI3-ZI8-cI=-eI;-hI@-nIF-qIK-pIT-rIT-wIL-zIR-|IX-yI_-uIg-sIj-tIp-qIv-sIz-sI|-tJ%-oIz-fIw-fIx-bIq-WIr-TJ(-KJ4-BJ=-?J?-;JH-8JO-;JS-FJW-TJU-bJW-jJX-lJW-oJ[-}J`.$Jc-{Jd-uJf-tJg-pJj-kJk-aJn-YJu-]J}-TJ|-PJ~-GK#-BK(-AK+-7K*-2K--+KF,wKE,uKK,nKO,dKS,fKW,aKY,cK[,WKp,EKr,=Kr,0Kw,(Kv+yKr+kKp+_Kk+TKd+PK]+CKS+-KR*}KL*yKA*yK7*uK,*mJx*sJy*xJt*vJk*oJL*wJF*}JB+0J=+4J2+5J5+:J3+BJ.+:J#+8J++?J,+EJ0+JJ/+QJ%+HI{+EIw+=Io+AIo+GId+RIf+TIX+ZIQ+ZIG+`I4+_Hv+WHl+X#.Ci0,Cg/|Cc/yCY/wCU0#CS03CW0DC_0?Ci0,#/Fv1@Fn1CFm1LFr1PF}1SG)1SG+1OG%1KF~1EFv1@#UHY3jHK3gHC3cH83`H>3eH;3iHD3oH>3tH)3jG}3dGs3cGn3^Gt3WG|3UG|3PH*3NH53UH?3QHF3QHG3KH83IH33CH*3>H#36H/31H33%HA2pHA2hH:2fH=2`HC2]H?2LH82KGz2$G^1oGR1nGL1iGH1lGB1hG31cG)1aG#1UFz1UFw1]Fz1aFl1dFg1c#-H@2#H41gH/1oH.1wH42$H=2.HB2+H@2##(;%4S;$4N;(4J#K;(4J:z4K:r4H:r4@:u4::~45;)4-;44#;=4#;@3|;=3z;M3t;W3m;U3i;O3n;G3o;C3i;J3e;I3`;D3_;?3V;:3U;=3_;?3a;73k;33m;03q;*3s;#3w:x3x:g4):`4.:]48:O4>:J4;:D47:@46#.;13W;83X;53P;63M;43H:s3R:u3W;$3V;13W#/:M3t:R3w:X3p:W3c:R3c:N3`:J3c:J3o:H3u:M3t#4:K5P:G5U:G5`:I5c:K5f:T5g:a5l:`5g:^5d:_5a:d5`:b5[:_5]:V5U:Y5P#+:s5[:v5V:p5N:e5T:d5X:s5[#)8Z5Q8d5R8n5L8i5E#O9.5@905F9)5L8w5N8t5Q8x5U8u5X8o5S8o5^8i5c8m5m8u5u9/5u8~5k995l975d9.5Z985Y9C5L9J5K9S5:9`589_529X5/9]5*9S5#9F5#944|9/4~9)4y8z4z8s4w8m4y8|5)9+5+8u5-8r518}548w598y5A9.5@#77n6l7l6e7w6^7j6V7C6M6s6R6}6V6g6[6y6^6y6a6d6c6j6j6z6k7/6d7?6j7L6g7]6l7n6l#-?}3}@-3q@23p@53n@-3m@)3a@$3_@$3Y#+?X3w?Z3y?h3v?i3w?d3|?g3~#)?53z?64#?44+?#43#+H50bH00jH90iH=0fH:0]H50b#/HH0FHJ0IHK0OHQ0OHO0IHW0RHV0IHL0;HF0CHH0F#>Ho05Hp0)Hm/zHi0*He0#Hh/wHe/sHX/yHU0$HX0+HR0/HO0+HJ0,HC0$HA0)HE01HQ08HT03H]06H_0;Hf0;He0DHm0?Ho05#,Gx0?Gk05Gp0=G}0JH(0TH*0LGx0?#GHE1@HD1;HG14HE1,H?1(H=0zH?0rHE0qHI0rHV0mHU0gHX0eHW0`HO0eHK0kHI0gHB0mH80kH30nH40rH70tH40wH30sH.0yH,0}H,1-H01)H119H41CH:1CHA1@HD1CHE1@#,HB0THA0YHG0VHM0VHM0RHB0JHB0T#2Hf0]Hi0PHa0SHd0JH_0GH_0NH[0OHY0UH`0TH`0XHY0aHc0`Hf0]#5F*/yF3/rF7/lF6/`F8/VF=/SF@/JF@/GF8/FE}/VE|/[Ev/bEu/kEq/pEr/wEp/|#+Fx/NG#/KG-/MG//UG@/YGL/h#*GL/hGQ/cGS/fGW/fGY/q#0GY/qGa/xGf0$Gj0$Go/{Gp/wH#/qG~/mGw/mGy/hGr/d#%GL/hGY/q#%;$4I;(4J#1=`6.=M6-=*6%;~6-;t60;v6:;r6D;v6J=#6P=D6^=C6b=46g#*;H4i;I4k;Q4l;T4p;[4r#*>o1>>x1(?10t?@0e?E0b#(?E0b?B0`?>0`#.?>0`?.0p?#0t>x0t>v0v>p0t>j0y>g0q>Z0s#JJY3cJP3XJP3MJL3EJN3@JI38J;34J)33Iu3(In3+In33I[31IP3,ID3,IN2~IG2nIA2iI;2mI>2vI72yI33$I>3)IC3/IM35IT3;Ii3?It3=I~3OJ+3JJ@3XJG3eJE3qJI3wJT3yJY3kJY3c#3Ju49J|4>J~42Jp4/Jg4#JV4,JQ3{JF3{JD4+JI42JT43JZ4JJf4?Ju49#1IR3(IW3.I^3,Ib31Ii3.Ik3+Ie3#Ia3(I[3$IX2zIR2}IR3(#5@Q10@J1-@H1#@-0v?~0o?v0o?q0k?_0h?X0b?P0a?I0a?F0g?G0m?@0{?B0|?B1,#1?B1,?F10?E14?H19?L16?Z17?j16?m12?r14?y1@@(1D@F1H#,?{2P@#2G@*2E@,2A@32=@224@92)#%@@2%@B1}#5?B1,?=18?71;?11E?.1M?%1T>}1U>v1`>v1m>p1x>f1~>`21>]23>M2K>H2K>L2X#33x$F42$H4B$F4O$A4S$:4U$144$+3f$%3M$%3@$+3B$/3W$23a$53x$F#-1x$.2K$-2X$52c$12]$%20$(1~$+1x$.#61*%01=%11@%61A%C1F%H1O%I1U%E1`%81d%/1_%%1G$~19$~1?%(1%%#0y%(0y%,1*%0#--p%*-v%,.C%(.N%).T$~.#$~-u%$-p%*#-+T$r+V$v+p$r+|$t+v$q+m$n+_$o+T$r#**~$t++$w+F$p+2$r*~$t#-$r$@$x$D%1$B%C$;%F$6%2$5%#$8$r$@(w###[#.#b#A#^#P#b#_#^#n#b$1#d$P#]%*#W%Q#T%o#W(A#U(Y#R)6#X)8#](k#^(I#`(A#d(##f(%#k(.#r(,#w%v#y%n#}%_$$%w$#(4$%(D#~(g$*(o$.(k$2(O$7%n$:%g$?%Q$F%N$Q%]$M%~$O(,$K(=$L(c$T(r$U(r$Y(n$^(q$a(~$c)*$`)F$d)b$e*-$l*=$k*K$l*Y$j*u$l+7$j+r$j,.$o,;$m,S$r,d$h,n$k,z$g-9$c-U$f.%$b.,$f-z$m-n$n-h$r-b$}.6$z.A$w.E$s.S$s.{$w/+$u/8$v/B$}/J$y/U$w/c$x/k$t06$p0C$x0M$t0[$u0f$s0m$o0z$p15$u1^$y1g${1m$~1p%)1n%-1b%=1b%A1c%E1k%M1m%P1j%Y1n%^2/%k23%o2@%u2J%u2P%x2`%{2m(%2u((2{($2w%|2i%w2a%y2X%x2J%s2E%p2D%l2D%h2I%e2B%c28%b2$%V1~%R2-%K2>%F2G%92L%62O%22P%)2W$w2V$r2J$k2=$i21$b1|$_1T$X1L$T0c$S0f$O1$$J1,$G0{$D0j$E0[$B0Z$90g$60i$20u$.11$-1e#~2=#z2b#s2q#k3F#t3m#z4,#z4Z#v4a#z4o#}5/#~67$.6,$56,$85J$65G$:5H$C5M$E5m$I6+$O64$S6v$Y7O$d7b$j7e$n7Y$p7^$t7e$x8*%#82%)87%.8?%08K%08P%,8]%,8]%08b%48m%38p%/8|%.9;%19G%19L%-9W%0:4%8:=%;:C%?:K%=:U%>:c%5:o%7:s%;:}%>;0%>;4%9;=%>;`%?;v%==%%6=2%8=U%8>-%A>5%D>A%M>K%K>O%H>X%F>c%F>q%@>|%C?#%G?9%L?O%O?h%V?q%U@%%[@0%[@9%^@:%b@D%e@`%i@s%g@{%e@|%`A0%YA=%XAL%RAV%RAh%XB*%SB?%SBG%HBG%FBF%AB3%:B4%6BA%6B?%2B4%*B=%%BI%$BT%(B^%0Bj%6Br%?C>%CCF%KCM%OC`%SCf%WCs%ZC}%YD6%[DB%[DI%^DN%eDV%]D`%[E3%[ED%XEb%[El%ZF1%kF@%gFT%^Fh%]F}%`G2%fG?%fGF%hGN%fGZ%`Gf%`Gy%ZH+%YH6%ZHE%aHN%bHc%`Hu%aI-%_IB%cIk%eIn%nIt%kIv%gI}%_J,%]Jf%_J~%^K+%ZK)%VK/%SKF%NKl%IKw%IK~%LL>%DLV%BL[%>Lg%;Lo%7Lz%6MO%5Mp%/Mw%,Mv%(Md$rMV$qMP$mMC$kM>$gM/$`M)$XM($OM4$DMH$CML$>M*$:Lq$9Lh$4Lf$/L]$(Lj#~Lo#zM*#sMH#mM`#jMe#eN(#cN1#_NN#aNw#[###[#+>438>63;>?3;>H3?>A39>B38#%>B38>438#*>B38>733>234>038>438#@7T1a7T1f7X1i7[1n7[1q7_1x7e2#7h2$7k2,7k217o287u2;7|2F8%2J802K8>2U8F2^8D2k8I2y8O3#8b3.8l3@8s3@8y3:9)3;9739#+=@1g=@2V==2_=@2f=>2j=B2o#/=B2o=O2o=h2h=t2n=}2o>*2m>-2h>/2l>@2i>E2k#0>K2Y>D2H>A2F>82N>12^>02]>C26>S1z>Q1y>Q1r>`1g#6:j2~:v2{:z2|;(2z;52v;:2m;R2g;^2b;h2i;e2q;h2u;p2z;v2{=*2y=-2u=?2r=B2o#.>O/r>I/}>D0#>C0)>>0.>70/>:05>@05>B08#*?>0`?60V?70Q?@0Q?B0O#*?B0O?@0L?K0>?l01?u01#*?E0b?G0_?G0Z?A0W?E0U#%?E0U?B0O#,?E0U?I0S?K0O?O0J?i0N?{0T@$0T#(=w/.=q/+=o/,#+={/^>#/a>,/_>4/a>;/a>B/f#+;]4C;a4C;^4>;c49;b45;_44#(;_44;Y41;X4+#);m3~;n3};o4$;w4%#%;w4%=#4(#);w4%;y4,;o42;j4-#(;j4-;j4.;_44#%;a3~;V4*#%;j4-;h4+#+2M0N2U0O2U0G2J0G2M0J2M0N';
+
+var W_IDX = (function(){ var m={},i; for(i=0;i<W_ALPHA.length;i++) m[W_ALPHA.charAt(i)]=i; return m; })();
+function decodeLines(str){
+  var B = W_ALPHA.length, p = 0, lines = [], i;
+  function two(){ var v = W_IDX[str.charAt(p)]*B + W_IDX[str.charAt(p+1)]; p += 2; return v; }
+  while(p < str.length - 1){
+    var n = two(), ring = new Float32Array(n*2);
+    for(i=0;i<n;i++){ ring[i*2] = two()/10 - 180; ring[i*2+1] = two()/10 - 90; }
+    lines.push(ring);
+  }
+  return lines;
+}
+var WORLD = decodeLines(WORLD_B88);
+
+var CITIES = (function(){
+  return '0|Tokyo|139.75|35.69~0|New York|-74.00|40.72~0|Mexico City|-99.13|19.44~0|Mumbai|72.88|19.07~0|São Paulo|-46.63|-23.56~0|Shanghai|121.43|31.22~0|Kolkata|88.37|22.57~0|Los Angeles|-118.23|34.05~0|Cairo|31.25|30.05~0|Rio de Janeiro|-43.21|-22.91~0|Beijing|116.39|39.90~0|Moscow|37.61|55.75~0|Istanbul|28.97|41.02~0|Paris|2.35|48.86~0|Lagos|3.39|6.45~0|Jakarta|106.83|-6.17~0|London|-0.12|51.50~0|Bogota|-74.09|4.60~0|Hong Kong|114.18|22.31~0|Santiago|-70.65|-33.44~0|Singapore|103.85|1.29~0|Sydney|151.21|-33.87~0|Riyadh|46.72|24.63~0|Washington,  D.C.|-77.01|38.90~0|Rome|12.48|41.90~0|Cape Town|18.43|-33.92~0|Nairobi|36.81|-1.28~1|Buenos Aires|-58.43|-34.61~1|Ōsaka|135.50|34.69~1|Manila|120.98|14.61~1|Seoul|127.00|37.57~1|Chicago|-87.64|41.85~1|Lima|-77.05|-12.05~1|Tehran|51.42|35.67~1|Kinshasa|15.31|-4.33~1|Taipei|121.57|25.04~1|Bengaluru|77.56|12.97~1|Bangkok|100.51|13.75~1|Miami|-80.23|25.79~1|Madrid|-3.69|40.40~1|Toronto|-79.39|43.66~1|Baghdad|44.39|33.34~1|Atlanta|-84.37|33.74~1|Houston|-95.35|29.74~1|Melbourne|144.97|-37.82~1|Chengdu|104.07|30.67~1|Monterrey|-100.33|25.67~1|Ürümqi|87.57|43.81~1|San Francisco|-122.40|37.78~1|Johannesburg|28.03|-26.17~1|Berlin|13.40|52.52~1|Kabul|69.18|34.52~1|Athens|23.73|37.99~1|Casablanca|-7.62|33.60~1|Addis Ababa|38.70|9.04~1|Caracas|-66.92|10.50~1|Kyiv|30.51|50.44~1|Dakar|-17.48|14.72~1|Vienna|16.36|48.20~1|Vancouver|-123.12|49.28~1|Denver|-104.99|39.74~1|Tashkent|69.27|41.30~1|Dubai|55.29|25.21~1|Auckland|174.76|-36.85~1|Stockholm|18.07|59.32~1|Geneva|6.14|46.21~1|Amsterdam|4.91|52.35~1|New Delhi|77.20|28.60~2|Delhi|77.23|28.67~2|Dhaka|90.41|23.73~2|Karachi|66.99|24.87~2|Guangzhou|113.26|23.12~2|Shenzhen|114.06|22.55~2|Wuhan|114.27|30.58~2|Tianjin|117.20|39.08~2|Chennai|80.28|13.09~2|Lahore|74.35|31.56~2|Chongqing|106.59|29.57~2|Hyderabad|78.48|17.40~2|Philadelphia|-75.18|39.95~2|Ahmedabad|72.58|23.03~2|Ho Chi Minh City|106.70|10.76~2|Luanda|13.23|-8.84~2|Barcelona|2.18|41.39~2|Dallas|-96.79|32.77~2|Shenyeng|123.45|41.81~2|Khartoum|32.53|15.59~2|Pune|73.85|18.52~2|St.  Petersburg|30.31|59.94~2|Chattogram|91.80|22.33~2|Dongguan|113.75|23.02~2|Boston|-71.07|42.33~2|Hanoi|105.85|21.04~2|Guadalajara|-103.33|20.67~2|Alexandria|29.95|31.20~2|Detroit|-83.05|42.33~2|Yangon|96.16|16.79~2|Xian|108.89|34.28~2|Porto Alegre|-51.20|-30.05~2|Surat|72.84|21.20~2|Abidjan|-4.02|5.32~2|Brasília|-47.92|-15.78~2|Ankara|32.86|39.93~2|Nanjing|118.78|32.05~2|Montréal|-73.59|45.50~2|Guiyang|106.72|26.58~2|Recife|-34.91|-8.06~2|Harbin|126.65|45.75~2|Fortaleza|-38.58|-3.75~2|Phoenix|-112.07|33.45~2|Salvador|-38.48|-12.97~2|Algiers|3.05|36.77~2|Pyongyang|125.75|39.02~2|Medellín|-75.58|6.28~2|Changchun|125.34|43.87~2|Kanpur|80.32|26.46~2|Kano|8.52|12.00~2|Tel Aviv|34.77|32.08~2|Curitiba|-49.32|-25.42~2|Seattle|-122.32|47.60~2|Zibo|118.00|36.82~2|Jeddah|39.22|21.52~2|Hangzhou|120.17|30.25~2|Milan|9.20|45.47~2|Kunming|102.70|25.04~2|Dar es Salaam|39.27|-6.80~2|Jaipur|75.81|26.92~2|San Diego|-117.15|32.72~2|Taiyuan|112.54|37.88~2|Frankfurt|8.68|50.10~2|Surabaya|112.75|-7.25~2|Lisbon|-9.15|38.72~2|Jinan|116.99|36.68~2|Aleppo|37.17|36.23~2|Durban|31.01|-29.86~2|Zhengzhou|113.66|34.76~2|Minneapolis|-93.25|44.98~2|Fuzhou|119.30|26.08~2|Changsha|112.97|28.20~2|Lanzhou|103.79|36.06~2|Sapporo|141.34|43.08~2|Guayaquil|-79.92|-2.22~2|Mashhad|59.57|36.27~2|Damascus|36.30|33.50~2|Nagpur|79.09|21.17~2|Bandung|107.57|-6.95~2|Nanchang|115.88|28.68~2|Tampa|-82.46|27.95~2|Cali|-76.50|3.40~2|Naples|14.24|40.84~2|St. Louis|-90.24|38.64~2|Puebla|-98.20|19.03~2|Tripoli|13.18|32.89~2|Havana|-82.37|23.13~2|Nanning|108.32|22.82~2|Belém|-48.48|-1.45~2|Patna|85.13|25.63~2|Santo Domingo|-69.93|18.47~2|Accra|-0.22|5.55~2|Medan|98.65|3.58~2|Maracaibo|-71.66|10.73~2|Kuwait City|47.98|29.37~2|Hiroshima|132.44|34.39~2|Baotou|109.82|40.65~2|Goiânia|-49.30|-16.72~2|Sanaa|44.20|15.36~2|Bucharest|26.10|44.44~2|Hamburg|10.00|53.55~2|Brussels|4.33|50.84~2|Warsaw|21.01|52.23~2|Budapest|19.08|47.50~2|Perth|115.84|-31.95~2|Kuala Lumpur|101.69|3.14~2|Makkah|39.82|21.43~2|Munich|11.57|48.13~2|Prague|14.42|50.09~2|Helsinki|24.93|60.16~2|Zürich|8.55|47.38~2|København|12.56|55.68~2|Dublin|-6.26|53.35~2|Edmonton|-113.50|53.55~2|Monrovia|-10.80|6.31~2|Oslo|10.75|59.92~2|Honolulu|-157.86|21.30~2|New Orleans|-90.09|29.97~2|Anchorage|-149.89|61.21~3|Kaohsiung|120.27|22.63~3|San Juan|-66.13|18.44~3|Tunis|10.18|36.80~3|Baku|49.86|40.40~3|Santa Cruz|-63.23|-17.75~3|Port-au-Prince|-72.34|18.54~3|Cleveland|-81.70|41.47~3|Portland|-122.68|45.52~3|Asunción|-57.63|-25.29~3|Brisbane|153.03|-27.45~3|Beirut|35.51|33.87~3|Pittsburgh|-80.00|40.43~3|Las Vegas|-115.15|36.16~3|Minsk|27.56|53.90~3|Valencia|-67.98|10.23~3|Manaus|-60.00|-3.10~3|Palembang|104.75|-2.98~3|Bhopal|77.41|23.25~3|Rabat|-6.84|34.03~3|Quito|-78.50|-0.21~3|Antananarivo|47.51|-18.91~3|Coimbatore|76.95|11.00~3|San Jose|-121.89|37.33~3|Qiqihar|123.99|47.35~3|Cincinnati|-84.46|39.16~3|Isfahan|51.70|32.70~3|Yaoundé|11.51|3.87~3|Sacramento|-121.47|38.58~3|Shantou|116.67|23.37~3|La Paz|-68.15|-16.50~3|Abuja|7.49|9.05~3|Harare|31.04|-17.82~3|Tijuana|-117.08|32.50~3|Vishakhapatnam|83.22|17.68~3|Multan|71.45|30.20~3|Montevideo|-56.19|-34.91~3|Bamako|-8.00|12.65~3|Conakry|-13.68|9.53~3|San Antonio|-98.49|29.42~3|Phnom Penh|104.91|11.55~3|Hyderabad|68.37|25.38~3|Lomé|1.22|6.13~3|Córdoba|-64.18|-31.40~3|Huainan|116.98|32.63~3|Maputo|32.59|-25.95~3|San Salvador|-89.22|13.70~3|Lyon|4.83|45.77~3|Kampala|32.58|0.32~3|Davao|125.63|7.11~3|Semarang|110.42|-6.96~3|Novosibirsk|82.96|55.03~3|Milwaukee|-87.92|43.03~3|Brazzaville|15.28|-4.26~3|Lubumbashi|27.48|-11.68~3|Varanasi|83.00|25.33~3|Pretoria|28.23|-25.70~3|Lusaka|28.28|-15.41~3|Asansol|86.98|23.69~3|Yekaterinburg|60.60|56.85~3|Peshawar|71.53|34.01~3|Jamshedpur|86.20|22.79~3|Madurai|78.12|9.92~3|San José|-84.08|9.93~3|Panama City|-79.53|8.97~3|Nizhny Novgorod|44.00|56.33~3|Makassar|119.43|-5.14~3|Shiraz|52.57|29.63~3|Seville|-5.98|37.41~3|Amritsar|74.87|31.64~3|Almaty|76.91|43.33~3|Sofia|23.31|42.69~3|Banghazi|20.06|32.12~3|Raleigh|-78.65|35.77~3|Glasgow|-4.24|55.86~3|Ouagadougou|-1.53|12.37~3|Ottawa|-75.70|45.42~3|Adelaide|138.60|-34.93~3|Samara|50.15|53.20~3|Kazan|49.12|55.75~3|Calgary|-114.08|51.08~3|Yerevan|44.51|40.18~3|Mogadishu|45.36|2.07~3|Tbilisi|44.79|41.73~3|Huambo|15.76|-12.75~3|Belgrade|20.47|44.82~3|Bhilai|81.37|21.21~3|Dushanbe|68.77|38.56~3|Memphis|-90.03|35.14~3|Amman|35.93|31.95~3|Xining|101.77|36.62~3|Norfolk|-76.28|36.85~3|Jerusalem|35.21|31.78~3|Guatemala City|-90.53|14.62~3|Florianópolis|-48.52|-27.58~3|Port Elizabeth|25.60|-33.97~3|Ufa|56.04|54.79~3|Buffalo|-78.88|42.88~3|Fez|-5.00|34.06~3|Aden|45.01|12.78~3|Perm|56.25|58.00~3|Yinchuan|106.27|38.47~3|NDjamena|15.05|12.12~3|Guilin|110.28|25.28~3|Volgograd|44.50|48.71~3|Salt Lake City|-111.93|40.78~3|Mérida|-89.62|20.97~3|Pingxiang|113.85|27.62~3|Kozhikode|75.77|11.25~3|Tegucigalpa|-87.22|14.10~3|Kingston|-76.77|17.98~3|Naypyidaw|96.12|19.77~3|Krasnoyarsk|92.86|56.02~3|Managua|-86.27|12.15~3|Niamey|2.11|13.52~3|Tirana|19.82|41.33~3|Kathmandu|85.31|27.72~3|Mendoza|-68.82|-32.88~3|Concepción|-73.05|-36.83~3|Cartagena|-75.52|10.40~3|Ulaanbaatar|106.91|47.92~3|Mombasa|39.69|-4.04~3|Omaha|-96.01|41.24~3|Nashville|-86.78|36.17~3|Marrakesh|-8.00|31.63~3|Palermo|13.35|38.13~3|Tampico|-97.87|22.30~3|Padang|100.36|-0.96~3|Valparaíso|-71.62|-33.05~3|Bhubaneswar|85.83|20.27~3|Bishkek|74.58|42.88~3|Bangui|18.56|4.37~3|Thessaloniki|22.88|40.70~3|Freetown|-13.24|8.47~3|Cebu|123.90|10.32~3|Valencia|-0.40|39.49~3|Oran|-0.62|35.71~3|Chihuahua|-106.09|28.65~3|Oklahoma City|-97.52|35.47~3|Islamabad|73.08|33.69~3|Campo Grande|-54.62|-20.45~3|Trujillo|-79.02|-8.12~3|Cotonou|2.40|6.36~3|Vientiane|102.60|17.97~3|Ciudad Guayana|-62.62|8.37~3|Riga|24.10|56.95~3|Nouakchott|-15.98|18.09~3|Muscat|58.38|23.59~3|Sokoto|5.24|13.06~3|Ashgabat|58.38|37.95~3|Zagreb|16.00|45.80~3|Acapulco|-99.92|16.85~3|Kandahar|65.69|31.61~3|Samarkand|66.94|39.67~3|Bulawayo|28.58|-20.17~3|Sarajevo|18.38|43.85~3|Enugu|7.50|6.45~3|Chișinău|28.86|47.01~3|Lilongwe|33.78|-13.98~3|Kikwit|18.85|-5.03~3|Winnipeg|-97.17|49.88~3|Québec|-71.25|46.84~3|Asmara|38.93|15.33~3|Luxor|32.65|25.70~3|Bandjarmasin|114.58|-3.33~3|Abu Dhabi|54.37|24.47~3|Barnaul|83.75|53.35~3|Vladivostok|131.91|43.13~3|Irkutsk|104.28|52.28~3|Hami|93.52|42.83~3|Veracruz|-96.16|19.18~3|Libreville|9.46|0.39~3|Mar del Plata|-57.58|-38.00~3|Vilnius|25.32|54.68~3|Cancún|-86.83|21.17~3|Newcastle|151.77|-32.93~3|Tomsk|84.98|56.49~3|Beira|34.87|-19.82~3|Kashgar|75.97|39.48~3|Macapá|-51.05|0.03~3|Port Sudan|37.22|19.62~3|Feira de Santana|-38.97|-12.25~3|Tuxtla Gutiérrez|-93.15|16.75~3|Hargeisa|44.07|9.56~3|Bloemfontein|26.23|-29.12~3|Qaraghandy|73.12|49.88~3|San Cristóbal|-72.25|7.77~3|Nagasaki|129.89|32.76~3|Kolwezi|25.47|-10.72~3|Hotan|79.93|37.10~3|Zanzibar|39.20|-6.16~3|Bissau|-15.60|11.87~3|Kassala|36.39|15.46~3|Surgut|73.43|61.26~3|Tallinn|24.73|59.43~3|Wellington|174.78|-41.29~3|Nyala|24.89|12.06~3|Iloilo|122.55|10.71~3|Des Moines|-93.62|41.58~3|Sevastopol|33.52|44.60~3|Valletta|14.51|35.90~3|Mazatlán|-106.42|23.22~3|Christchurch|172.63|-43.54~3|Maseru|27.48|-29.32~3|Cusco|-71.97|-13.53~3|Halifax|-63.60|44.65~3|Posadas|-55.89|-27.36~3|Archangel|40.55|64.57~3|Nur-Sultan|71.43|51.18~3|Boise|-116.23|43.61~3|Canberra|149.13|-35.28~3|Maroua|14.32|10.60~3|Murmansk|33.10|68.97~3|Antofagasta|-70.40|-23.65~3|Chita|113.47|52.06~3|Bandar Seri Begawa|114.93|4.88~3|Mbeya|33.43|-8.89~3|Victoria|-123.35|48.43~3|Port Moresby|147.19|-9.46~3|Bahía Blanca|-62.27|-38.74~3|Tacna|-70.25|-18.00~3|Ica|-75.73|-14.07~3|Windhoek|17.08|-22.57~3|Georgetown|-58.17|6.80~3|Paramaribo|-55.17|5.84~3|Jackson|-90.18|32.30~3|Bratsk|101.62|56.16~3|Matadi|13.45|-5.82~3|Yakutsk|129.74|62.03~3|Boa Vista|-60.67|2.82~3|Dili|125.58|-8.56~3|Santarém|-54.70|-2.43~3|Zinder|8.98|13.80~3|Nassau|-77.35|25.08~3|Iquique|-70.13|-20.25'.split('~').map(function(row){
+    var f = row.split('|');
+    return {r:+f[0], n:f[1], lon:+f[2], lat:+f[3]};
+  });
+})();
+
+
+/* ============================ palettes ============================ */
+var THEMES = {
+  earth: {
+    name:'EARTH',
+    space:[0.004,0.010,0.030],
+    deep:'#03182b', mid:'#07405c', shelfHex:'#2f9fc9',
+    land:'#070d10', landEdge:'rgba(120,190,220,.20)',
+    lightA:'255,238,196', lightB:'255,186,96',
+    atmo:[0.22,0.62,1.0],
+    sheen:[0.10,0.17,0.24],
+    zone:'255,64,64', ui:'#7fe4ff'
+  },
+  jarvis: {
+    name:'JARVIS',
+    space:[0.020,0.006,0.038],
+    deep:'#180536', mid:'#3d0f6b', shelfHex:'#8a4ce0',
+    land:'#0b0512', landEdge:'rgba(180,130,255,.22)',
+    lightA:'214,255,255', lightB:'255,120,235',
+    atmo:[0.62,0.42,1.0],
+    sheen:[0.16,0.10,0.26],
+    zone:'255,72,140', ui:'#c9a4ff'
+  }
+};
+var TH = THEMES.earth;
+
+/* ============================ conflict zones ============================ */
+/* real (simplified) national outlines — a 14-point blob reads as a blob */
+var ZONES = [
+{n:'UKRAINE', lvl:3, p:[
+ 22.15,48.42, 22.55,49.09, 23.53,50.42, 24.03,50.71, 23.60,51.53, 24.70,51.88, 26.34,51.83,
+ 27.45,51.60, 29.25,51.37, 30.56,51.32, 31.79,52.10, 32.72,52.24, 34.39,51.26, 35.35,51.05,
+ 36.63,50.35, 37.62,50.29, 38.01,49.91, 38.59,49.93, 40.07,49.60, 39.79,48.78, 39.90,48.23,
+ 38.59,47.87, 37.42,47.02, 36.75,46.70, 36.55,45.44, 35.51,45.29, 34.42,45.05, 33.55,44.38,
+ 33.37,45.15, 32.48,45.33, 33.60,46.22, 31.77,46.62, 30.75,46.42, 29.79,45.94, 29.60,45.29,
+ 28.66,45.30, 28.24,45.49, 28.35,46.44, 29.15,46.53, 29.60,47.29, 28.99,47.93, 27.60,48.44,
+ 26.62,48.26, 25.21,47.89, 24.55,47.94, 23.14,48.10]},
+
+{n:'IRAN', lvl:3, p:[
+ 44.03,39.42, 44.79,39.71, 45.42,39.00, 46.14,38.74, 47.37,39.61, 48.35,38.61, 48.88,38.32,
+ 49.20,37.58, 50.15,37.37, 52.25,36.70, 53.92,36.82, 54.80,36.87, 55.51,38.00, 56.93,38.26,
+ 57.33,38.03, 58.44,37.52, 59.23,37.41, 60.38,36.53, 61.12,36.64, 61.21,35.65, 60.80,34.40,
+ 60.86,33.51, 60.54,33.13, 60.86,32.24, 61.70,31.38, 61.78,30.74, 60.87,29.83, 61.37,29.30,
+ 61.77,28.70, 62.73,28.26, 62.76,27.38, 63.23,27.22, 63.32,26.76, 61.87,26.24, 61.50,25.08,
+ 59.62,25.38, 57.40,25.74, 56.97,26.97, 56.49,27.14, 55.72,26.96, 54.71,26.48, 53.49,26.81,
+ 52.48,27.58, 51.52,27.87, 50.85,28.81, 50.11,30.15, 49.57,29.98, 48.94,30.32, 48.57,29.93,
+ 48.01,30.45, 48.01,31.00, 47.68,31.00, 47.85,31.71, 47.33,32.47, 46.11,32.96, 45.42,33.97,
+ 45.65,34.75, 46.15,35.09, 46.08,35.68, 45.42,35.98, 44.77,37.17, 44.23,37.97]},
+
+{n:'SUDAN', lvl:3, p:[
+ 23.98,19.99, 23.98,15.72, 23.10,15.71, 22.57,14.24, 22.30,13.37, 22.51,12.78, 22.18,12.65,
+ 22.03,12.19, 22.30,12.26, 22.51,11.68, 23.03,11.67, 23.89,11.14, 23.69,10.10, 24.19,9.91,
+ 24.57,8.76, 25.11,10.27, 25.79,10.41, 26.48,9.55, 27.11,9.64, 27.83,9.60, 28.97,9.40,
+ 29.52,9.79, 29.62,10.08, 30.83,9.71, 31.35,9.81, 31.85,10.53, 33.19,10.72, 33.90,10.17,
+ 33.96,9.58, 34.26,10.63, 34.73,10.91, 34.83,11.32, 35.26,12.08, 35.86,12.58, 36.11,12.72,
+ 36.48,14.42, 36.85,14.26, 37.19,17.13, 37.90,17.43, 38.41,17.99, 38.60,18.00, 38.00,18.62,
+ 37.48,18.61, 37.19,19.58, 36.87,20.75, 36.87,21.99, 31.13,22.00, 25.00,22.00]},
+
+{n:'ISRAEL / GAZA', lvl:3, p:[
+ 35.72,33.27, 35.55,33.26, 35.46,33.09, 35.10,33.09, 35.13,32.53, 34.96,32.83, 34.75,32.07,
+ 34.56,31.55, 34.49,31.60, 34.27,31.22, 34.92,29.50, 35.00,29.53, 35.20,30.35, 35.45,31.49,
+ 35.55,31.78, 35.57,32.39, 35.84,32.87, 35.90,33.00]},
+
+{n:'YEMEN', lvl:2, p:[
+ 43.11,12.63, 43.29,12.68, 43.25,13.22, 43.09,13.77, 43.00,14.51, 42.78,15.22, 42.65,15.71,
+ 42.80,16.35, 42.94,16.75, 43.22,16.67, 43.43,17.12, 43.79,17.32, 44.06,17.41, 45.22,17.43,
+ 46.72,17.29, 47.00,16.95, 47.47,17.11, 48.19,18.17, 49.12,18.62, 52.00,19.00, 52.78,17.35,
+ 53.11,16.65, 52.39,16.38, 51.63,15.65, 51.14,15.31, 49.57,14.71, 48.68,14.00, 48.24,13.95,
+ 47.94,14.01, 47.35,13.59, 46.72,13.40, 45.88,13.35, 45.63,13.29, 45.41,13.03, 45.14,12.95,
+ 44.99,12.70, 44.49,12.72, 44.18,12.59, 43.48,12.64]},
+
+{n:'SYRIA', lvl:3, p:[
+ 35.72,32.71, 36.15,32.55, 36.83,32.31, 38.79,33.38, 40.68,34.32, 41.00,34.42, 41.22,35.48,
+ 41.29,36.36, 40.67,37.09, 39.52,36.72, 38.70,36.71, 38.17,36.90, 37.07,36.62, 36.74,36.81,
+ 36.15,35.82, 35.78,36.27, 35.93,35.26, 35.98,34.64, 35.63,34.62, 36.06,33.87, 35.82,33.28]},
+
+{n:'IRAQ', lvl:3, p:[
+ 38.79,33.38, 41.01,34.42, 41.38,35.63, 41.29,36.36, 42.35,37.23, 42.78,37.39, 43.94,37.26,
+ 44.29,37.00, 44.77,37.17, 45.42,35.98, 46.08,35.68, 46.15,35.09, 45.65,34.75, 45.42,33.97,
+ 46.11,32.96, 47.33,32.47, 47.85,31.71, 47.68,31.00, 48.01,31.00, 48.01,30.45, 48.44,29.93,
+ 47.97,29.98, 47.30,30.06, 46.57,29.10, 44.71,29.18, 43.63,30.10, 42.08,31.08, 40.40,31.89,
+ 39.20,32.16]},
+
+{n:'AFGHANISTAN', lvl:3, p:[
+ 60.80,34.40, 60.86,33.51, 60.54,33.13, 60.86,32.24, 61.70,31.38, 62.55,29.32, 63.55,29.47,
+ 64.35,29.56, 65.05,29.47, 66.35,29.89, 66.38,30.74, 66.94,31.30, 67.68,31.30, 68.56,31.71,
+ 69.32,31.90, 69.26,32.50, 69.69,33.11, 70.32,33.36, 69.93,34.02, 70.88,33.99, 71.16,34.35,
+ 71.12,34.73, 71.61,35.15, 71.26,36.07, 71.85,36.51, 72.92,37.29, 74.07,37.31, 74.98,37.42,
+ 73.95,37.42, 72.63,37.05, 71.85,36.74, 71.44,37.07, 71.54,37.91, 71.35,38.26, 70.81,38.49,
+ 69.93,37.97, 69.20,37.15, 68.14,37.02, 66.52,37.36, 65.75,37.66, 64.75,37.11, 64.55,36.31,
+ 63.98,36.01, 63.19,35.86, 62.98,35.40, 62.23,35.27, 61.21,35.65]},
+
+{n:'SOMALIA', lvl:3, p:[
+ 41.58,-1.68, 40.99,2.78, 41.86,3.92, 42.76,4.25, 43.66,4.96, 44.96,5.00, 47.79,8.00,
+ 48.49,8.84, 48.94,9.45, 48.94,11.41, 49.73,11.58, 50.25,11.68, 50.73,12.02, 51.11,12.02,
+ 51.13,11.75, 51.04,10.64, 50.55,9.20, 50.07,8.08, 49.45,6.80, 48.59,5.34, 47.74,4.22,
+ 46.56,2.86, 45.56,2.05, 44.07,1.05, 43.14,0.29, 42.04,-0.92, 41.81,-1.45]},
+
+{n:'LEBANON', lvl:3, p:[
+ 35.13,33.09, 35.48,33.09, 35.60,33.28, 35.82,33.28, 36.06,33.83, 36.44,34.09, 36.61,34.20,
+ 36.32,34.43, 35.98,34.64, 35.63,34.62, 35.45,34.49, 35.42,34.09, 35.11,33.72]},
+
+{n:'LIBYA', lvl:2, p:[
+ 9.32,30.12, 9.95,31.38, 10.64,31.76, 11.43,32.37, 11.49,33.14, 12.66,32.79, 13.92,32.71,
+ 15.25,32.27, 15.71,31.38, 16.61,31.18, 18.02,30.76, 19.09,30.27, 19.82,31.75, 20.85,32.71,
+ 21.54,32.84, 22.90,32.64, 23.61,32.19, 24.92,31.90, 25.00,31.66, 25.00,29.24, 25.00,25.68,
+ 25.00,22.00, 23.85,19.85, 19.85,21.49, 15.86,23.41, 14.14,22.49, 13.58,23.04, 11.99,23.47,
+ 11.56,24.10, 10.77,24.56, 9.95,24.94, 9.32,26.09, 9.86,26.51, 9.68,27.15, 9.75,29.42]},
+
+{n:'MALI', lvl:2, p:[
+ -12.17,14.62, -11.83,15.13, -11.40,15.62, -10.55,15.49, -9.55,15.49, -5.54,15.50,
+ -5.32,16.20, -5.51,17.20, -5.68,19.60, -5.25,21.50, -4.92,24.99, -1.55,22.79,
+ 1.82,20.61, 2.06,20.14, 3.15,19.06, 4.27,19.16, 4.27,16.85, 3.64,15.57, 2.69,15.30,
+ 1.38,15.32, 0.37,14.93, -0.27,14.92, -1.07,14.97, -2.00,14.56, -2.19,14.25,
+ -2.97,13.80, -3.51,13.28, -4.01,13.47, -4.43,12.54, -5.22,11.71, -5.47,10.95,
+ -6.21,10.52, -6.85,10.14, -7.62,10.15, -8.34,11.14, -8.62,11.14, -9.33,10.62,
+ -10.17,11.84, -11.30,12.08, -11.47,12.75]},
+
+{n:'ETHIOPIA', lvl:2, p:[
+ 33.96,9.58, 34.26,10.63, 34.73,10.91, 35.26,12.08, 36.11,12.72, 36.48,14.42, 37.59,14.21,
+ 38.51,14.51, 39.34,14.53, 40.03,14.52, 40.90,14.14, 41.59,13.45, 42.35,12.54, 42.00,12.10,
+ 41.81,11.09, 42.78,10.93, 43.15,11.46, 43.66,10.86, 44.02,10.44, 44.94,8.99, 47.79,8.00,
+ 44.96,5.00, 43.66,4.96, 42.76,4.25, 41.86,3.92, 40.99,2.78, 39.56,3.42, 38.51,3.60,
+ 36.86,4.44, 35.82,4.78, 35.30,5.51, 34.71,6.59, 34.25,7.05, 33.90,7.61]},
+
+{n:'NIGERIA', lvl:2, p:[
+ 2.69,6.26, 2.75,7.87, 2.72,9.08, 3.61,11.66, 3.80,10.73, 4.24,9.90, 4.87,9.05, 5.30,9.24,
+ 6.01,9.10, 6.49,10.09, 6.99,10.29, 7.32,10.71, 8.30,11.02, 8.83,11.07, 9.53,10.55,
+ 10.31,9.98, 11.05,9.24, 11.61,10.05, 12.28,10.24, 12.68,9.71, 13.09,9.10, 13.59,8.32,
+ 14.19,8.99, 14.53,8.35, 14.65,7.65, 14.36,6.98, 13.99,6.24, 13.28,5.71, 12.28,4.65,
+ 11.35,4.20, 10.30,4.72, 9.98,5.63, 9.51,6.44, 8.61,6.83, 7.79,6.63, 7.24,6.30,
+ 6.55,6.24, 4.98,6.13, 3.98,6.42]},
+
+{n:'VENEZUELA', lvl:2, p:[
+ -71.33,11.78, -71.95,11.42, -71.63,10.45, -72.07,9.87, -71.26,9.14, -71.40,10.97,
+ -70.16,11.38, -69.94,12.16, -68.88,11.44, -68.19,10.55, -66.23,10.65, -64.89,10.08,
+ -63.08,10.70, -61.88,10.72, -62.39,9.95, -60.83,9.38, -60.15,8.60, -60.55,7.78,
+ -61.16,6.70, -60.73,5.20, -62.09,4.16, -63.09,3.77, -64.63,4.15, -64.41,3.13,
+ -63.42,2.41, -65.58,1.00, -66.88,1.25, -67.45,2.60, -67.87,1.69, -70.09,2.65,
+ -70.67,2.20, -72.00,2.44, -72.99,3.87, -71.82,4.10, -70.68,4.13, -69.42,6.10,
+ -68.15,6.16, -67.42,6.86, -67.82,8.00, -69.06,8.40, -70.11,9.31]},
+
+{n:'HAITI', lvl:2, p:[
+ -73.19,19.91, -72.58,19.87, -71.71,19.71, -71.62,19.17, -71.71,18.79, -72.37,18.21,
+ -72.84,18.15, -73.45,18.22, -74.37,18.66, -74.46,18.34, -73.88,18.03, -72.79,18.03,
+ -74.20,18.66, -73.19,19.91]},
+
+{n:'NORTH KOREA', lvl:2, p:[
+ 124.36,39.93, 125.42,39.55, 126.24,37.84, 126.68,37.80, 127.78,38.30, 128.35,38.61,
+ 129.68,40.09, 130.78,42.22, 130.64,42.40, 129.99,42.98, 129.60,42.42, 128.05,41.99,
+ 127.34,41.50, 126.87,41.82, 126.18,41.11, 125.08,40.57]},
+
+{n:'MYANMAR', lvl:2, p:[
+ 92.30,21.47, 92.65,22.04, 93.16,22.28, 93.06,23.04, 93.29,24.08, 94.11,23.85, 94.55,24.68,
+ 94.60,25.16, 95.15,26.57, 96.42,27.26, 97.13,27.08, 97.05,27.70, 97.40,28.35, 98.25,27.75,
+ 98.68,26.74, 98.71,25.92, 97.60,24.50, 97.72,23.90, 98.66,24.06, 98.90,23.14, 99.53,22.95,
+ 99.24,22.12, 99.98,21.74, 100.42,21.56, 101.15,21.85, 101.18,21.44, 100.33,20.79, 99.99,20.36,
+ 99.54,20.19, 98.96,19.75, 98.25,19.71, 97.80,18.62, 97.38,18.44, 97.86,17.57, 98.49,16.84,
+ 98.90,16.18, 98.54,15.31, 98.19,15.12, 98.43,14.62, 99.10,13.64, 99.21,12.80, 99.64,11.78,
+ 98.99,10.61, 98.73,11.44, 98.79,12.14, 98.42,12.03, 97.78,14.84, 97.60,16.10, 96.51,16.43,
+ 95.36,15.71, 94.81,15.80, 94.19,16.04, 94.53,17.28, 94.32,18.21, 93.54,19.37, 93.66,19.73,
+ 93.08,19.86, 92.37,20.67]}
+];
+
+/* ---- how a zone is drawn: soft glow core, crisp rim, live epicentre ---- */
+var ZFILL = {
+  /* deep blood-red body, bright rim — the fill darkens the land, the rim glows */
+  3:{a:1.00, fill:'96,6,12',  rim:'255,72,72',  core:'214,28,32'},
+  2:{a:0.80, fill:'96,44,4',  rim:'255,150,48', core:'214,110,18'}
+};
+/* ============================ live signals ============================ */
+var SIGNALS = (function(){
+  var raw = [
+    [37.6,55.8,2],[30.5,50.4,3],[35.0,31.8,3],[51.4,35.7,3],[32.5,15.6,3],[44.4,33.3,2],
+    [55.3,25.3,1],[46.7,24.6,2],[39.2,21.5,1],[29.0,41.0,2],[13.4,52.5,1],[2.35,48.9,1],
+    [-0.1,51.5,1],[12.5,41.9,1],[23.7,38.0,1],[28.9,41.0,2],[36.8,-1.3,2],[3.4,6.5,2],
+    [31.2,30.0,2],[10.2,36.8,1],[3.05,36.8,1],[-7.6,33.6,1],[73.1,33.7,2],[77.2,28.6,1],
+    [90.4,23.7,2],[96.2,19.8,3],[100.5,13.8,1],[106.8,-6.2,1],[121.0,14.6,2],[126.9,37.6,1],
+    [125.8,39.0,3],[116.4,39.9,1],[121.5,25.0,2],[139.8,35.7,1],[151.2,-33.9,1],[174.8,-41.3,1],
+    [-58.4,-34.6,1],[-46.6,-23.6,1],[-70.6,-33.4,1],[-77.0,-12.0,1],[-74.1,4.6,2],[-66.9,10.5,2],
+    [-99.1,19.4,1],[-74.0,40.7,1],[-77.0,38.9,2],[-87.6,41.9,1],[-118.2,34.1,1],[-123.1,49.3,1],
+    [-79.4,43.7,1],[18.4,-33.9,1],[28.0,-26.2,1],[15.3,-4.3,2],[45.4,2.1,3],[38.7,9.0,2],
+    [69.2,34.5,3],[66.9,24.9,2],[103.8,1.3,1],[114.2,22.3,1],[104.9,11.6,1],[47.6,29.4,2],
+    [44.8,41.7,2],[49.9,40.4,2],[69.3,41.3,1],[76.9,43.3,1],[27.6,53.9,2],[24.1,57.0,1],
+    [-21.9,64.1,1],[-51.7,64.2,1],[37.2,19.6,3],[35.5,33.9,3]
+  ];
+  return raw.map(function(r,i){ return {lon:r[0], lat:r[1], k:r[2], ph:(i*0.37)%6.283}; });
+})();
+
+/* ============================ helpers ============================ */
+function q(id){ return document.getElementById(id); }
+function rng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+  var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ============================ bake the equirect earth texture ============ */
+/* The coastline set is a mix of closed rings and open fragments, so a plain
+   fill() shatters. Instead: stroke every line into a mask, flood the oceans
+   from a dozen open-water seeds, and whatever the flood never reached is land. */
+var MASK = null, MW = 0, MH = 0;
+
+function strokeAll(g, W, H){
+  for(var w = 0; w < WORLD.length; w++){
+    var ring = WORLD[w], n = ring.length / 2;
+    for(var o = -1; o <= 1; o++){
+      var acc = 0, prev = ring[0];
+      g.beginPath();
+      for(var i = 0; i < n; i++){
+        var lon = ring[i*2], d;
+        if(i){ d = lon - prev; if(d > 180) acc -= 360; else if(d < -180) acc += 360; }
+        prev = lon;
+        var x = (lon + acc + 180) / 360 * W + o * W;
+        var y = (90 - ring[i*2+1]) / 180 * H;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+  }
+}
+
+function buildMask(W, H){
+  var mc = document.createElement('canvas'); mc.width = W; mc.height = H;
+  var m = mc.getContext('2d');
+  m.fillStyle = '#000'; m.fillRect(0, 0, W, H);
+  m.strokeStyle = '#fff'; m.lineWidth = Math.max(2, W / 780);
+  m.lineJoin = m.lineCap = 'round';
+  strokeAll(m, W, H);
+
+  var d = m.getImageData(0, 0, W, H).data, N = W * H, st = new Uint8Array(N), i;
+  for(i = 0; i < N; i++) if(d[i*4] > 60) st[i] = 1;          /* 1 = coastline */
+
+  var stack = new Int32Array(N), sp = 0;
+  function seed(lon, lat){
+    var x = ((Math.round((lon + 180) / 360 * W) % W) + W) % W;
+    var y = Math.max(0, Math.min(H - 1, Math.round((90 - lat) / 180 * H)));
+    var k = y * W + x; if(!st[k]){ st[k] = 2; stack[sp++] = k; }
+  }
+  var SEEDS = [[-150,5],[-140,-30],[-155,35],[-30,10],[-25,-30],[-40,40],[75,-25],[90,-45],
+               [0,-62],[180,-62],[-90,-62],[0,88],[-170,75],[160,30],[65,15],[140,-12],
+               [-60,25],[170,-30],[-120,-20],[40,-45]];
+  for(i = 0; i < SEEDS.length; i++) seed(SEEDS[i][0], SEEDS[i][1]);
+
+  while(sp){
+    var k = stack[--sp], y = (k / W) | 0, x = k - y * W;
+    var l = y * W + (x ? x - 1 : W - 1), r = y * W + (x + 1 === W ? 0 : x + 1);
+    if(st[l] === 0){ st[l] = 2; stack[sp++] = l; }
+    if(st[r] === 0){ st[r] = 2; stack[sp++] = r; }
+    if(y > 0     && st[k-W] === 0){ st[k-W] = 2; stack[sp++] = k - W; }
+    if(y < H - 1 && st[k+W] === 0){ st[k+W] = 2; stack[sp++] = k + W; }
+  }
+  return st;                                     /* 0 = land, 1 = coast, 2 = ocean */
+}
+
+function hex2rgb(h){
+  return [parseInt(h.substr(1,2),16), parseInt(h.substr(3,2),16), parseInt(h.substr(5,2),16)];
+}
+function silhouette(W, H, st, hex){
+  var lc = document.createElement('canvas'); lc.width = W; lc.height = H;
+  var l = lc.getContext('2d'), img = l.createImageData(W, H), o = img.data, c = hex2rgb(hex);
+  for(var i = 0, n = W * H; i < n; i++) if(st[i] !== 2){
+    o[i*4] = c[0]; o[i*4+1] = c[1]; o[i*4+2] = c[2]; o[i*4+3] = 255;
+  }
+  l.putImageData(img, 0, 0); return lc;
+}
+
+function bakeEarth(W, withCities){
+  var H = W >> 1, S = W / 2048;
+  if(!MASK || MW !== W){ MASK = buildMask(W, H); MW = W; MH = H; }
+
+  var c = document.createElement('canvas'); c.width = W; c.height = H;
+  var g = c.getContext('2d');
+
+  /* --- ocean: dark at the poles, lit basin around the equator --- */
+  var og = g.createLinearGradient(0, 0, 0, H);
+  og.addColorStop(0.00, TH.deep);
+  og.addColorStop(0.22, TH.mid);
+  og.addColorStop(0.50, TH.mid);
+  og.addColorStop(0.78, TH.mid);
+  og.addColorStop(1.00, TH.deep);
+  g.fillStyle = og; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.40)'; g.fillRect(0, 0, W, H);
+
+  /* --- continental shelf: blurred land silhouette, then crisp land over it --- */
+  var shelf = silhouette(W, H, MASK, TH.shelfHex);
+  g.globalCompositeOperation = 'lighter';
+  g.filter = 'blur(' + (20 * S) + 'px)'; g.globalAlpha = 0.55;
+  for(var o1 = -1; o1 <= 1; o1++) g.drawImage(shelf, o1 * W, 0);
+  g.filter = 'blur(' + (7 * S) + 'px)'; g.globalAlpha = 0.40;
+  for(var o2 = -1; o2 <= 1; o2++) g.drawImage(shelf, o2 * W, 0);
+  g.filter = 'none'; g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+
+  g.drawImage(silhouette(W, H, MASK, TH.land), 0, 0);
+
+  /* faint coastal rim so the outline stays crisp when zoomed in */
+  g.strokeStyle = TH.landEdge; g.lineWidth = 1.1 * S;
+  g.lineJoin = g.lineCap = 'round';
+  strokeAll(g, W, H);
+
+  /* --- city lights --- */
+  g.globalCompositeOperation = 'lighter';
+  var R = rng(9271);
+  if(withCities === false){ g.globalCompositeOperation = 'source-over'; return c; }
+  function glow(x, y, rad, a){
+    var gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0.00, 'rgba(' + TH.lightA + ',' + a + ')');
+    gr.addColorStop(0.28, 'rgba(' + TH.lightB + ',' + (a * 0.40) + ')');
+    gr.addColorStop(1.00, 'rgba(' + TH.lightB + ',0)');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  var RD = [26, 17, 11, 7], AL = [0.95, 0.78, 0.60, 0.45], SAT = [16, 11, 7, 4];
+  for(var ci = 0; ci < CITIES.length; ci++){
+    var city = CITIES[ci], k = city.r;
+    var x = (city.lon + 180) / 360 * W, y = (90 - city.lat) / 180 * H;
+    var rad = RD[k] * S;
+    for(var o3 = -1; o3 <= 1; o3++) glow(x + o3 * W, y, rad, AL[k]);
+    for(var s = 0; s < SAT[k]; s++){                 /* suburb scatter = real clusters */
+      var ang = R() * 6.283, dist = (0.5 + R() * 2.6) * rad;
+      glow(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist * 0.72,
+           rad * (0.16 + R() * 0.34), AL[k] * (0.30 + R() * 0.45));
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
+
+/* ============================ WebGL sphere ============================ */
+var VS = 'attribute vec2 a;uniform vec2 uS;varying vec2 v;' +
+         'void main(){v=a*uS;gl_Position=vec4(a,0.,1.);}';
+var FS = [
+'precision highp float;',
+'varying vec2 v;',
+'uniform sampler2D uT;',
+'uniform float uLam,uSin,uCos;',
+'uniform vec3 uAtmo,uSpace,uSheen;',
+'void main(){',
+'  float r2=dot(v,v);',
+'  if(r2>1.0){',
+'    float d=sqrt(r2);',
+'    float g=exp(-(d-1.0)*8.0);',
+'    vec3 c=uSpace+uAtmo*g*0.55;',
+'    gl_FragColor=vec4(c,1.0); return;',
+'  }',
+'  float z=sqrt(max(0.0,1.0-r2));',
+'  vec3 p=vec3(v.x,v.y,z);',
+'  float lat=asin(clamp(uCos*p.y+uSin*p.z,-1.0,1.0));',
+'  float lon=uLam+atan(p.x,uCos*p.z-uSin*p.y);',
+'  vec2 uv=vec2(fract((lon+3.14159265)/6.28318531),(1.57079633-lat)/3.14159265);',
+'  vec3 c=texture2D(uT,uv).rgb;',
+'  float lam=max(0.0,dot(normalize(p),normalize(vec3(-0.42,0.52,0.74))));',
+'  c+=uSheen*pow(lam,2.2);',
+'  c*=mix(1.0,0.38,pow(r2,3.5));',
+'  c+=uAtmo*pow(r2,9.0)*0.60;',
+'  gl_FragColor=vec4(c,1.0);',
+'}'].join('\n');
+
+var glc = q('gl'), gl = glc.getContext('webgl', {antialias:false, alpha:false});
+var prog, uni = {}, tex;
+function sh(t, src){ var s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
+function initGL(){
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  var a = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  ['uS','uT','uLam','uSin','uCos','uAtmo','uSpace','uSheen'].forEach(function(n){
+    uni[n] = gl.getUniformLocation(prog, n); });
+  tex = gl.createTexture();
+}
+function uploadTex(canvas){
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+}
+
+/* ============================ camera + overlay ============================ */
+var CAM = {rot:24, tilt:16, zoom:1}, DPR = Math.min(2, devicePixelRatio || 1);
+var ov = q('ov'), o2 = ov.getContext('2d');
+var W = 0, H = 0, RAD = 0, CX = 0, CY = 0;
+var opts = {spin:true, zones:true, cities:true};
+
+function resize(){
+  W = innerWidth; H = innerHeight;
+  glc.width = W * DPR; glc.height = H * DPR;
+  ov.width = W * DPR; ov.height = H * DPR;
+  o2.setTransform(DPR, 0, 0, DPR, 0, 0);
+  gl.viewport(0, 0, glc.width, glc.height);
+}
+addEventListener('resize', resize);
+
+function px(lon, lat){
+  var lam0 = CAM.rot * Math.PI / 180, phi0 = CAM.tilt * Math.PI / 180;
+  var sp0 = Math.sin(phi0), cp0 = Math.cos(phi0);
+  var p = lat * Math.PI / 180, l = lon * Math.PI / 180 - lam0;
+  var cp = Math.cos(p), sp = Math.sin(p), cl = Math.cos(l);
+  return [CX + cp * Math.sin(l) * RAD,
+          CY - (cp0 * sp - sp0 * cp * cl) * RAD,
+          sp0 * sp + cp0 * cp * cl];
+}
+
+function drawOverlay(t){
+  o2.clearRect(0, 0, W, H);
+  o2.lineJoin = o2.lineCap = 'round';
+
+  /* ---- conflict zones ---------------------------------------------------
+     Points behind the horizon get pushed out to the limb instead of cutting
+     a straight chord, so a half-turned country still reads as that country. */
+  function zpath(pts, n){
+    o2.beginPath();
+    for(var i = 0; i < n; i++){
+      var P = px(pts[i*2], pts[i*2+1]);
+      if(P[2] <= 0){
+        var dx = P[0] - CX, dy = P[1] - CY, d = Math.hypot(dx, dy) || 1;
+        P[0] = CX + dx / d * RAD; P[1] = CY + dy / d * RAD;
+      }
+      i ? o2.lineTo(P[0], P[1]) : o2.moveTo(P[0], P[1]);
+    }
+    o2.closePath();
+  }
+
+  for(var zj = 0; zj < ZONES.length; zj++) ZONES[zj].vis = false;
+  var placed = [];                       /* label boxes already taken this frame */
+
+  if(opts.zones) for(var zi = 0; zi < ZONES.length; zi++){
+    var z = ZONES[zi], pts = z.p, n = pts.length / 2;
+    var front = 0, cxs = 0, cys = 0, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for(var i = 0; i < n; i++){
+      var P = px(pts[i*2], pts[i*2+1]);
+      if(P[2] > 0){
+        front++; cxs += P[0]; cys += P[1];
+        if(P[0] < minx) minx = P[0]; if(P[0] > maxx) maxx = P[0];
+        if(P[1] < miny) miny = P[1]; if(P[1] > maxy) maxy = P[1];
+      }
+    }
+    if(front < 3) continue;
+    var edge = Math.min(1, front / (n * 0.45));      /* fade in around the limb */
+    z.sx = cxs / front; z.sy = cys / front; z.vis = true;
+    z.rad = Math.max(18, Math.max(maxx - minx, maxy - miny) * 0.62);
+    z.top = miny;
+
+    var lv = ZFILL[z.lvl] || ZFILL[2];
+    var hue = lv.rim, amp = lv.a;
+    var beat = 0.5 + 0.5 * Math.sin(t * 1.5 + zi * 1.1);
+
+    o2.save();
+    o2.beginPath(); o2.arc(CX, CY, RAD, 0, 6.283); o2.clip();   /* never spill into space */
+
+    /* 1. body — deep red laid straight over the land so the territory reads
+          as darkened, not lit; only the epicentre gets an additive lift */
+    zpath(pts, n);
+    o2.save(); o2.clip();
+    var box = z.rad * 3.2, bx = z.sx - z.rad * 1.6, by = z.sy - z.rad * 1.6;
+
+    var gr = o2.createRadialGradient(z.sx, z.sy, 0, z.sx, z.sy, z.rad);
+    gr.addColorStop(0.00, 'rgba(' + lv.fill + ',' + (0.86 * amp * edge) + ')');
+    gr.addColorStop(0.55, 'rgba(' + lv.fill + ',' + (0.74 * amp * edge) + ')');
+    gr.addColorStop(1.00, 'rgba(' + lv.fill + ',' + (0.58 * amp * edge) + ')');
+    o2.fillStyle = gr; o2.fillRect(bx, by, box, box);
+
+    /* faint ember at the centre keeps the mass from going dead-flat */
+    var em = o2.createRadialGradient(z.sx, z.sy, 0, z.sx, z.sy, z.rad * 0.7);
+    em.addColorStop(0.00, 'rgba(' + lv.core + ',' + (0.32 * amp * edge) + ')');
+    em.addColorStop(1.00, 'rgba(' + lv.core + ',0)');
+    o2.globalCompositeOperation = 'lighter';
+    o2.fillStyle = em; o2.fillRect(bx, by, box, box);
+
+    /* a slow sheen sweeping across the territory */
+    var sw = o2.createLinearGradient(z.sx - z.rad, z.sy - z.rad, z.sx + z.rad, z.sy + z.rad);
+    var sp = (t * 0.17 + zi * 0.2) % 1;
+    sw.addColorStop(Math.max(0, sp - 0.22), 'rgba(' + hue + ',0)');
+    sw.addColorStop(sp, 'rgba(' + lv.core + ',' + (0.16 * amp * edge) + ')');
+    sw.addColorStop(Math.min(1, sp + 0.22), 'rgba(' + hue + ',0)');
+    o2.fillStyle = sw; o2.fillRect(bx, by, box, box);
+    o2.restore();
+
+    /* 2. outer bloom, then the crisp national rim */
+    o2.globalCompositeOperation = 'lighter';
+    zpath(pts, n);
+    o2.strokeStyle = 'rgba(' + hue + ',' + (0.30 * edge) + ')';
+    o2.lineWidth = 7; o2.stroke();
+    o2.strokeStyle = 'rgba(' + hue + ',' + (0.45 * edge) + ')';
+    o2.lineWidth = 3; o2.stroke();
+    o2.globalCompositeOperation = 'source-over';
+    o2.strokeStyle = 'rgba(255,' + (150 + 60 * beat | 0) + ',' + (150 + 60 * beat | 0) + ',' + (0.95 * edge) + ')';
+    o2.lineWidth = 1.15; o2.stroke();
+
+    /* 3. epicentre: solid core, two rings breathing outward */
+    for(var k = 0; k < 2; k++){
+      var ph = (t * 0.42 + zi * 0.33 + k * 0.5) % 1;
+      o2.beginPath(); o2.arc(z.sx, z.sy, 4 + ph * z.rad * 0.85, 0, 6.283);
+      o2.strokeStyle = 'rgba(' + hue + ',' + (0.55 * (1 - ph) * edge) + ')';
+      o2.lineWidth = 1.4; o2.stroke();
+    }
+    o2.beginPath(); o2.arc(z.sx, z.sy, 3.1, 0, 6.283);
+    o2.fillStyle = 'rgba(255,235,235,' + (0.95 * edge) + ')';
+    o2.shadowColor = 'rgba(' + hue + ',1)'; o2.shadowBlur = 12; o2.fill();
+    o2.shadowBlur = 0;
+
+    /* 4. name, only once the country is comfortably facing us */
+    if(edge > 0.92 && z.rad > 24){
+      o2.font = '600 10px ui-monospace,Menlo,monospace';
+      var tw = o2.measureText(z.n).width, ly = z.top - 11, clash = false;
+      for(var pi = 0; pi < placed.length; pi++){
+        var B = placed[pi];
+        if(Math.abs(B[0] - z.sx) < (B[2] + tw) / 2 + 6 && Math.abs(B[1] - ly) < 13){ clash = true; break; }
+      }
+      if(!clash){
+        placed.push([z.sx, ly, tw]);
+        o2.textAlign = 'center';
+        o2.fillStyle = z.lvl === 3 ? 'rgba(255,200,200,.94)' : 'rgba(255,214,170,.90)';
+        o2.shadowColor = 'rgba(0,0,0,.95)'; o2.shadowBlur = 7;
+        o2.fillText(z.n, z.sx, ly);
+        o2.shadowBlur = 0; o2.textAlign = 'left';
+      }
+    }
+    o2.restore();
+  }
+
+  var COL = ['#57ff8a', '#ffa83a', '#ff4d4d'];
+  var live = 0;
+  for(var si = 0; si < SIGNALS.length; si++){
+    var s = SIGNALS[si], Q = px(s.lon, s.lat);
+    if(Q[2] <= 0.02) continue;
+    live++;
+    var col = COL[s.k - 1], fade = Math.min(1, Q[2] * 3.2);
+    var pr = (t * 0.55 + s.ph) % 1;
+    if(s.k > 1){
+      o2.beginPath(); o2.arc(Q[0], Q[1], 4 + pr * (s.k === 3 ? 22 : 13), 0, 6.283);
+      o2.strokeStyle = col; o2.globalAlpha = (1 - pr) * 0.55 * fade;
+      o2.lineWidth = 1.3; o2.stroke(); o2.globalAlpha = 1;
+    }
+    var r = s.k === 3 ? 4.2 : s.k === 2 ? 3.4 : 2.8;
+    o2.save(); o2.translate(Q[0], Q[1]); o2.rotate(Math.PI / 4);
+    o2.globalAlpha = fade;
+    o2.shadowColor = col; o2.shadowBlur = 9;
+    o2.fillStyle = col; o2.fillRect(-r, -r, r * 2, r * 2);
+    o2.restore(); o2.globalAlpha = 1; o2.shadowBlur = 0;
+  }
+  q('hSig').textContent = live;
+  q('hZone').textContent = ZONES.filter(function(z){ return z.vis; }).length;
+}
+
+/* ============================ loop ============================ */
+var last = 0, fpsAcc = 0, fpsN = 0, T = 0;
+function frame(ms){
+  requestAnimationFrame(frame);
+  var dt = last ? Math.min(0.05, (ms - last) / 1000) : 0.016; last = ms;
+  T += dt;
+  if(opts.spin && !drag) CAM.rot = (CAM.rot + dt * 3.2) % 360;
+
+  RAD = Math.min(W, H) * 0.42 * CAM.zoom;
+  CX = W / 2; CY = H / 2;
+
+  gl.useProgram(prog);
+  gl.uniform2f(uni.uS, W / (2 * RAD), H / (2 * RAD));
+  gl.uniform1f(uni.uLam, CAM.rot * Math.PI / 180);
+  gl.uniform1f(uni.uSin, Math.sin(CAM.tilt * Math.PI / 180));
+  gl.uniform1f(uni.uCos, Math.cos(CAM.tilt * Math.PI / 180));
+  gl.uniform3fv(uni.uAtmo, TH.atmo);
+  gl.uniform3fv(uni.uSpace, TH.space);
+  gl.uniform3fv(uni.uSheen, TH.sheen);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(uni.uT, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  drawOverlay(T);
+
+  q('hLon').textContent = (((CAM.rot + 180) % 360) - 180).toFixed(1);
+  q('hLat').textContent = CAM.tilt.toFixed(1);
+  q('hZoom').textContent = CAM.zoom.toFixed(2) + 'x';
+  fpsAcc += dt; fpsN++;
+  if(fpsAcc > 0.5){ q('hFps').textContent = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+}
+
+/* ============================ input ============================ */
+var drag = false, lx = 0, ly = 0;
+ov.addEventListener('pointerdown', function(e){ drag = true; lx = e.clientX; ly = e.clientY; ov.setPointerCapture(e.pointerId); });
+ov.addEventListener('pointerup', function(){ drag = false; });
+ov.addEventListener('pointermove', function(e){
+  if(drag){
+    CAM.rot = (CAM.rot - (e.clientX - lx) * 0.32 + 360) % 360;
+    CAM.tilt = Math.max(-85, Math.min(85, CAM.tilt + (e.clientY - ly) * 0.28));
+    lx = e.clientX; ly = e.clientY;
+  }
+  var hit = null;
+  for(var i = 0; i < ZONES.length; i++){
+    var z = ZONES[i];
+    if(z.vis && Math.hypot(e.clientX - z.sx, e.clientY - z.sy) < (z.rad || 40)) hit = z;
+  }
+  var inf = q('info');
+  if(hit){ inf.style.display = 'block'; inf.style.left = (e.clientX + 16) + 'px';
+    inf.style.top = (e.clientY + 14) + 'px';
+    inf.style.borderColor = hit.lvl === 3 ? 'rgba(255,90,90,.45)' : 'rgba(255,160,70,.45)';
+    inf.innerHTML = '<b>' + hit.n + '</b>' + (hit.lvl === 3 ? 'ACTIVE CONFLICT ZONE' : 'WATCH ZONE'); }
+  else inf.style.display = 'none';
+});
+ov.addEventListener('wheel', function(e){
+  e.preventDefault();
+  CAM.zoom = Math.max(0.6, Math.min(4, CAM.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+}, {passive:false});
+
+function tog(id, key){ q(id).addEventListener('click', function(){
+  opts[key] = !opts[key]; this.classList.toggle('on', opts[key]); }); }
+tog('bSpin', 'spin'); tog('bZone', 'zones');
+q('bCity').addEventListener('click', function(){
+  opts.cities = !opts.cities; this.classList.toggle('on', opts.cities);
+  uploadTex(bakeEarth(2048, opts.cities));
+});
+
+q('bTheme').addEventListener('click', function(){
+  TH = (TH === THEMES.earth) ? THEMES.jarvis : THEMES.earth;
+  this.textContent = 'THEME: ' + TH.name;
+  document.documentElement.style.setProperty('--ui', TH.ui);
+  uploadTex(bakeEarth(2048, opts.cities));
+});
+
+/* ============================ boot ============================ */
+/* demo shortcuts: #jarvis, #z=2, #r=90, #t=30 */
+(function(){
+  var h = location.hash.slice(1);
+  if(/jarvis/.test(h)){ TH = THEMES.jarvis; q('bTheme').textContent = 'THEME: JARVIS'; }
+  var mz = /z=([\d.]+)/.exec(h); if(mz) CAM.zoom = +mz[1];
+  var mr = /r=(-?[\d.]+)/.exec(h); if(mr) CAM.rot = +mr[1];
+  var mt = /t=(-?[\d.]+)/.exec(h); if(mt) CAM.tilt = +mt[1];
+  if(/nospin/.test(h)){ opts.spin = false; q('bSpin').classList.remove('on'); }
+})();
+resize(); initGL();
+setTimeout(function(){
+  uploadTex(bakeEarth(2048, opts.cities));
+  q('boot').classList.add('gone');
+  requestAnimationFrame(frame);
+}, 40);
+</script>

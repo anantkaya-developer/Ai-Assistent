@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Everything the server writes at runtime: device tokens, the owner key, the
+# OpenAI key, the life-search index, meeting transcripts, logs. The old rules
+# named devices.json alone, which left owner.key -- and would have left
+# openai.key -- sitting in the repo waiting to be committed.
+data/

@@ -1,0 +1,98 @@
+"""Settings for the assistant server. Override any of these via env vars."""
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.getenv("ASSISTANT_DATA", ROOT / "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DEVICES_FILE = DATA_DIR / "devices.json"
+
+# Bind to all interfaces so the phone can reach the Mac over the LAN.
+# Every connection still has to present a device token, see auth.py.
+HOST = os.getenv("ASSISTANT_HOST", "0.0.0.0")
+PORT = int(os.getenv("ASSISTANT_PORT", "8765"))
+
+# Ollama runs locally and speaks HTTP on 11434 by default.
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
+MODEL = os.getenv("ASSISTANT_MODEL", "qwen3:8b")
+
+# Ollama drops a model out of memory five minutes after the last call, and
+# loading 5GB back off disk is several seconds the owner spends staring at a
+# spinner. An assistant is used in bursts with long gaps, which is exactly the
+# pattern that default punishes.
+#
+# Half an hour, not all day: this Mac is also the owner's workstation, and
+# 5.6GB pinned behind Android Studio and a browser pushes it into swapping --
+# which costs more than the reload it was meant to save.
+KEEP_ALIVE = os.getenv("ASSISTANT_KEEP_ALIVE", "30m")
+
+# A pairing code is valid for this long before a device has to ask for a new one.
+PAIR_CODE_TTL = int(os.getenv("ASSISTANT_PAIR_TTL", "600"))
+
+# How long to wait for a device to finish a skill before giving up.
+INVOKE_TIMEOUT = float(os.getenv("ASSISTANT_INVOKE_TIMEOUT", "60"))
+
+SERVER_NAME = os.getenv("ASSISTANT_NAME", "anantkaya-assistant")
+
+
+# ---- OpenAI ----------------------------------------------------------
+#
+# Everything above this line still runs with no key and no network. What the
+# key buys is the half of the assistant a local 8B model cannot do: looking at
+# a screenshot and understanding it, holding a twenty-step plan together, and
+# writing code. Routing stays on Ollama because routing is cheap and constant,
+# and paying a cloud model to answer "which skill" thirty times a day is the
+# fastest way to make this project cost money for nothing.
+#
+# Read from a file as well as the environment, and the file is what actually
+# gets used here: launchd starts the server, launchd agents inherit nothing
+# from a login shell, so `export OPENAI_API_KEY=...` in Terminal reaches every
+# process on this Mac except the one that needs it. That is a genuinely
+# confusing failure -- the key is plainly set, and the server insists there is
+# no key -- so the file wins by default and the env var stays as an override
+# for running the server by hand.
+OPENAI_KEY_FILE = DATA_DIR / "openai.key"
+
+
+def _openai_key() -> str:
+    from_env = os.getenv("OPENAI_API_KEY", "").strip()
+    if from_env:
+        return from_env
+    try:
+        return OPENAI_KEY_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+OPENAI_KEY = _openai_key()
+OPENAI_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+
+# The workhorse: planning, delegation, reading screenshots, writing skills.
+GPT_MODEL = os.getenv("ASSISTANT_GPT", "gpt-4o")
+# The cheap one, for the calls that happen on a timer rather than because the
+# owner asked -- the watcher wakes up every few minutes whether or not there
+# is anything to say, and that bill adds up quietly.
+GPT_SMALL = os.getenv("ASSISTANT_GPT_SMALL", "gpt-4o-mini")
+EMBED_MODEL = os.getenv("ASSISTANT_EMBED", "text-embedding-3-small")
+TTS_MODEL = os.getenv("ASSISTANT_TTS", "tts-1")
+TTS_VOICE = os.getenv("ASSISTANT_TTS_VOICE", "nova")
+
+# A long autonomous run is the one place a runaway loop costs real money, so
+# it is bounded in steps rather than trusted to stop on its own.
+MAX_MISSION_STEPS = int(os.getenv("ASSISTANT_MAX_STEPS", "20"))
+# Computer use is bounded harder: every step is a screenshot, and a screenshot
+# is by far the most expensive thing this assistant ever sends anywhere.
+MAX_CONTROL_STEPS = int(os.getenv("ASSISTANT_MAX_CONTROL_STEPS", "12"))
+
+# How often the watcher looks around on its own. Zero turns it off.
+WATCH_SECONDS = int(os.getenv("ASSISTANT_WATCH_SECONDS", "300"))
+
+
+# Hands-free means the microphone is open in a room where people talk. Without
+# the name in front of it, every sentence that lands near the mic is an
+# instruction -- which is how a conversation about turning the volume down
+# turns the volume down. So the name is required there, and only there: the MIC
+# button is a deliberate press and already says what it means.
+WAKE_REQUIRED = os.getenv("ASSISTANT_WAKE_REQUIRED", "1") not in ("0", "false", "no")

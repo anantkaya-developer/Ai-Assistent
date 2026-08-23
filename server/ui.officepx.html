@@ -1,0 +1,801 @@
+<title>Agent Floor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#070a10; --frame:#131a25; --line:#22314a; --fg:#dbe7f4; --dim:#6f8296;
+  --cy:#43d0f0; --green:#39e08a; --amber:#f0a93a; --red:#f2453d;
+  --px:"Press Start 2P",monospace;
+  --ui:"Inter",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--ui);font-size:13px;
+  overflow:hidden;display:grid;place-items:center;padding:10px}
+
+#shell{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;
+  overflow:hidden;background:#080c13;box-shadow:0 0 0 1px #000a,0 30px 80px -30px #000;
+  max-width:100%;max-height:100%}
+#screen{position:relative;flex:none}
+#view{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#tags{position:absolute;inset:0;pointer-events:none}
+.tag{position:absolute;transform:translate(-50%,0);white-space:nowrap;
+  font-family:var(--px);font-size:8px;line-height:1;color:#cfe0f0;
+  background:rgba(6,10,16,.82);border:1px solid #2b3d55;border-radius:3px;padding:3px 4px}
+.tag.on{color:#0a1a12;background:var(--green);border-color:var(--green)}
+.tag.rev{color:#1d1405;background:var(--amber);border-color:var(--amber)}
+
+/* ---------- chrome ---------- */
+#bar,#foot{display:flex;align-items:center;gap:10px;flex:none;overflow:hidden;
+  padding:10px 12px;background:#0a0f18;font-family:var(--px);font-size:9px;letter-spacing:.05em}
+#bar{border-bottom:1px solid var(--line)}
+#foot{border-top:1px solid var(--line)}
+.brand{color:var(--red)}
+.brand b{color:#f2f7fc;font-weight:400;margin-left:6px}
+.chip{color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:4px 6px;flex:none}
+.tabs{display:flex;gap:2px;margin:0 auto;background:#0d1521;border:1px solid var(--line);
+  border-radius:5px;padding:2px}
+.tab{padding:6px 11px;border-radius:4px;color:var(--dim);cursor:pointer}
+.tab.on{background:#1c2a3d;color:#eaf3fb}
+.brand,.tabs{flex:none}
+.who{display:flex;gap:5px;align-items:center;flex:1 1 auto;min-width:0;overflow:hidden;
+  justify-content:flex-end}
+.wa{flex:none}
+.wa{display:flex;align-items:center;gap:5px;background:#0e1724;border:1px solid var(--line);
+  border-radius:5px;padding:5px 6px;color:#b7c8d9}
+.wa i{width:6px;height:6px;border-radius:50%;display:block}
+.wa em{font-style:normal;color:var(--dim)}
+#foot .bar{width:120px;height:9px;border:1px solid var(--line);border-radius:2px;overflow:hidden}
+#foot .bar i{display:block;height:100%;width:0;background:var(--green)}
+.spacer{flex:1}
+#say{position:absolute;left:12px;bottom:12px;max-width:62%;
+  font-family:var(--px);font-size:10px;line-height:1.7;color:#e7f1fa;
+  background:rgba(6,10,16,.86);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+#say b{color:var(--green)}
+#hint{position:absolute;right:12px;bottom:12px;font-family:var(--px);font-size:9px;color:var(--dim)}
+</style>
+
+<div id="shell">
+  <div id="bar">
+    <span class="brand">&#9679; AGENT FLOOR<b>READY</b></span>
+    <div class="tabs">
+      <div class="tab on" data-t="office">office</div>
+      <div class="tab" data-t="flow">flow</div>
+      <div class="tab" data-t="agents">agents</div>
+    </div>
+    <div class="who" id="who"></div>
+  </div>
+  <div id="screen">
+    <canvas id="view"></canvas>
+    <div id="tags"></div>
+    <div id="say">booting&hellip;</div>
+    <div id="hint">demo loop</div>
+  </div>
+  <div id="foot">
+    <span class="chip" style="color:var(--green)">&#9679; ONLINE</span>
+    <span class="chip" id="fModel">qwen3:8b</span>
+    <span class="chip" style="display:flex;align-items:center;gap:6px">TASK
+      <span class="bar"><i id="fBar"></i></span><em id="fPct">0%</em></span>
+    <span class="spacer"></span>
+    <span class="chip" id="fSeat">6/6 seat</span>
+    <span class="chip" id="fBusy">0/6 busy</span>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var q = function(id){ return document.getElementById(id); };
+
+/* ═════════ the floor plan ═════════
+   32 x 18 tiles of 16px — one screen, no scrolling. */
+var TS = 16, MW = 26, MH = 14, W = MW*TS, H = MH*TS;
+var cv = q('view'), ctx = cv.getContext('2d');
+cv.width = W; cv.height = H;
+ctx.imageSmoothingEnabled = false;
+
+function fit(){
+  /* fill whatever room the window gives us — fractional scale is fine, the
+     canvas is drawn with pixelated rendering either way. The shell is then
+     pinned to the canvas width, or the top bar stretches it and the name tags
+     (which live over the canvas box) drift off into dead space. */
+  var chrome = q('bar').offsetHeight + q('foot').offsetHeight || 90;
+  var s = Math.min((innerWidth - 24)/W, (innerHeight - chrome - 24)/H);
+  s = Math.max(2, Math.round(s*20)/20);
+  var w = Math.round(W*s), h = Math.round(H*s);
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  q('screen').style.width = w + 'px';
+  q('shell').style.width = w + 'px';
+  return s;
+}
+var SCALE = fit();
+addEventListener('resize', function(){ SCALE = fit(); });
+
+var P = {
+  void:'#070a10',
+  fl1:'#2b3444', fl2:'#262e3c', flLine:'#1f2734', flWarm:'#39332c',
+  wallT:'#3d4859', wallF:'#232b38', wallD:'#171d27', wallHi:'#4b586b',
+  wood:'#7b5b3b', woodD:'#543c26', woodL:'#976f49',
+  met:'#4e5a6b', metD:'#333d4b', metL:'#6d7b8d',
+  scr:'#2f7fc0', scrD:'#123049', scrL:'#7fd8ff',
+  grn:'#39e08a', amb:'#f0a93a', red:'#f2453d', gry:'#8f9daa',
+  plant:'#317f4c', plantD:'#1f5734', pot:'#7d4c35',
+  cloth:'#3a4657', clothD:'#2a3342',
+  white:'#d9e2ea', black:'#10151c', glass:'#5c86a8'
+};
+P.clothD = '#2a3342';
+
+function px(x,y,w,h,c){ ctx.fillStyle = c; ctx.fillRect(x|0,y|0,w|0,h|0); }
+function rnd(a,b){ return a + Math.random()*(b-a); }
+
+/* ═════════ the map ═════════
+   . floor   # wall   d desk   c chair   p partition   D door
+   Rooms: open office up top, manager's cabin bottom-left, server room bottom-right. */
+var solid = [];                       /* [y][x] true = can't walk */
+function setSolid(x,y,v){ (solid[y] = solid[y] || [])[x] = v; }
+function isSolid(x,y){ return !!(solid[y] && solid[y][x]); }
+
+var BOOTHS = [];                      /* six cubicles across the top */
+for(var i=0;i<6;i++) BOOTHS.push({x0: 2 + i*4, y0: 2});
+
+var MGR = {x:5, y:10};                /* manager's desk, in the cabin     */
+var VISIT = {y:11.75};                /* where you stand to talk to him   */
+var CORR_Y = 5.5;                     /* the corridor across the middle   */
+var DOOR = {x:8, y:7};                /* cabin door, far from his chair   */
+var MDOOR = 13;                       /* meeting room door                */
+var SDOOR = 20;                       /* server room door                 */
+var DIV1 = 10, DIV2 = 17;             /* walls between the three rooms    */
+
+
+
+/* ═════════ drawing the room ═════════ */
+function drawFloor(){
+  for(var y=1;y<MH;y++){
+    for(var x=1;x<MW-1;x++){
+      var warm = (y >= 8 && x >= 1 && x <= 9);
+      var c = ((x+y) & 1) ? (warm ? P.flWarm : P.fl1) : (warm ? '#332e28' : P.fl2);
+      px(x*TS, y*TS, TS, TS, c);
+      px(x*TS, y*TS, TS, 1, P.flLine);
+      px(x*TS, y*TS, 1, TS, P.flLine);
+    }
+  }
+}
+function wallRun(x, y, w, h){
+  /* a wall block: dark body with a lit cap, the way top-down games fake height */
+  px(x*TS, y*TS, w*TS, h*TS, P.wallF);
+  px(x*TS, y*TS, w*TS, 5, P.wallT);
+  px(x*TS, y*TS, w*TS, 2, P.wallHi);
+  px(x*TS, y*TS + h*TS - 3, w*TS, 3, P.wallD);
+  for(var i=0;i<w*TS;i+=8) px(x*TS+i, y*TS+6, 1, h*TS-9, 'rgba(0,0,0,.14)');
+}
+function drawWalls(){
+  wallRun(0, 0, MW, 2);
+  for(var y=2;y<MH;y++){ wallRun(0, y, 1, 1); wallRun(MW-1, y, 1, 1); }
+  wallRun(0, MH-1, MW, 1);
+  /* the divider between corridor and rooms, with three doorways cut out */
+  var dy = DOOR.y;
+  wallRun(1, dy, DOOR.x-1, 1);
+  wallRun(DOOR.x+2, dy, MDOOR-(DOOR.x+2), 1);
+  wallRun(MDOOR+2, dy, SDOOR-(MDOOR+2), 1);
+  wallRun(SDOOR+2, dy, MW-1-(SDOOR+2), 1);
+  doorway(DOOR.x, dy); doorway(MDOOR, dy); doorway(SDOOR, dy);
+  /* the walls between the three rooms */
+  wallRun(DIV1, dy, 1, MH-1-dy);
+  wallRun(DIV2, dy, 1, MH-1-dy);
+}
+function wallDecor(t){
+  /* windows onto a night city */
+  [2, 8, 20].forEach(function(wx, k){
+    var x = wx*TS, y = 6;
+    px(x, y, TS*3, 20, '#26303f');
+    px(x+2, y+2, TS*3-4, 16, '#12283f');
+    for(var b=0;b<7;b++){
+      var bh = 4 + ((wx + b*3) % 9);
+      px(x+4 + b*6, y + 18 - bh, 4, bh, '#0d1a2a');
+      if(((b + k + Math.floor(t/2)) % 3) !== 0) px(x+5 + b*6, y + 20 - bh, 2, 2, '#f0cf8a');
+    }
+    px(x+TS*1.5-1, y+2, 2, 16, '#26303f');
+  });
+  /* whiteboard */
+  var wb = 12*TS;
+  px(wb, 5, TS*3, 22, '#48525f');
+  px(wb+2, 7, TS*3-4, 18, '#9fa9b3');
+  px(wb+5, 11, 12, 2, '#54606d'); px(wb+5, 15, 20, 2, '#54606d');
+  px(wb+5, 19, 9, 2, '#54606d');  px(wb+22, 11, 14, 8, '#6f7b88');
+  /* clock */
+  var cx = 17*TS + 8, cy = 15;
+  px(cx-7, cy-7, 14, 14, '#48525f');
+  px(cx-5, cy-5, 10, 10, '#d6dee6');
+  var a = (t*.15) % 6.283;
+  px(cx, cy-4, 1, 4, '#10151c');
+  px(cx + Math.round(Math.sin(a)*3), cy - Math.round(Math.cos(a)*3), 1, 1, '#10151c');
+  /* posters */
+  [6, 24].forEach(function(pxn, k){
+    px(pxn*TS+2, 7, 12, 16, k ? '#7a4a52' : '#3d5a6b');
+    px(pxn*TS+4, 9, 8, 8, k ? '#c47b83' : '#6b93a8');
+    px(pxn*TS+4, 19, 8, 2, '#20272f');
+  });
+}
+function doorway(x, y){
+  px(x*TS, y*TS, TS*2, TS, P.woodD);
+  px(x*TS+1, y*TS+2, TS*2-2, TS-4, '#b1743c');
+  px(x*TS+1, y*TS+2, TS*2-2, 2, '#d29a5e');
+  px(x*TS+TS-1, y*TS+2, 2, TS-4, P.woodD);
+  px(x*TS+4, y*TS+7, 2, 2, '#f0d9a8');
+  px(x*TS+TS*2-6, y*TS+7, 2, 2, '#f0d9a8');
+}
+
+/* ---- furniture ---- */
+function deskUnit(b, i, state){
+  var x = b.x0*TS, y = b.y0*TS, col = AG[i].col;
+  var lit = state !== 'idle';
+  /* desk top */
+  px(x, y+4, TS*3, TS-4, P.wood);
+  px(x, y+4, TS*3, 2, P.woodL);
+  px(x, y+TS-2, TS*3, 2, P.woodD);
+  /* two monitors */
+  [1, TS+5].forEach(function(dx, k){
+    px(x+dx, y-6, 20, 14, P.metD);
+    px(x+dx+1, y-5, 18, 12, lit ? shade(col, -.55) : P.scrD);
+    for(var r=0;r<4;r++){
+      var w = 4 + ((i*7 + r*5 + k*3) % 11);
+      px(x+dx+3, y-3+r*3, w, 1, lit ? col : shade(col, -.2));
+    }
+    px(x+dx+8, y+8, 4, 2, P.metD);
+  });
+  /* keyboard, mug, papers */
+  px(x+TS-2, y+11, 14, 4, P.metD);
+  px(x+TS-1, y+12, 12, 2, P.met);
+  px(x+3, y+10, 5, 5, '#aab4bd'); px(x+8, y+11, 2, 3, '#8e99a3');
+  px(x+TS*2+5, y+10, 7, 5, '#9aa5b0');
+  /* light spilling onto the floor when the desk is busy */
+  if(lit){
+    var c = state === 'working' ? 'rgba(57,224,138,.09)' : 'rgba(240,169,58,.09)';
+    px(x-2, y+TS, TS*3+4, TS*3, c);
+  }
+}
+function partition(b){
+  var x = (b.x0-1)*TS, y = b.y0*TS;
+  px(x+5, y-8, 6, TS*3+6, P.metD);
+  px(x+5, y-8, 6, 3, P.metL);
+  px(x+6, y-5, 4, TS*3, 'rgba(120,190,220,.16)');
+}
+function chair(cx, cy, dir){
+  var x = cx*TS, y = cy*TS;
+  px(x+3, y+3, 10, 10, P.metD);
+  px(x+4, y+4, 8, 8, P.cloth);
+  if(dir === 1) px(x+3, y+1, 10, 3, P.clothD);
+  else px(x+3, y+12, 10, 3, P.clothD);
+  px(x+7, y+13, 2, 3, P.met);
+}
+function bossChair(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+1, y-8, 14, 12, P.metD);          /* the tall back, behind him */
+  px(x+2, y-7, 12, 10, P.clothD);
+  px(x+2, y-7, 12, 2, '#4a5666');
+  px(x+2, y+2, 12, 12, P.metD);          /* seat */
+  px(x+3, y+3, 10, 9, P.cloth);
+  px(x+7, y+13, 2, 3, P.met);
+  for(var w=0;w<4;w++){
+    var a = w/4*6.283 + .8;
+    px(x+7 + Math.round(Math.cos(a)*5), y+15 + Math.round(Math.sin(a)*2), 3, 2, P.metD);
+  }
+}
+function plant(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+5, y+9, 6, 6, P.pot); px(x+5, y+9, 6, 2, '#9c6244');
+  px(x+3, y+2, 10, 8, P.plantD);
+  px(x+4, y+1, 8, 6, P.plant);
+  px(x+6, y+0, 4, 4, '#3fa05e');
+}
+function serverRack(cx, cy, t){
+  var x = cx*TS, y = cy*TS;
+  px(x+2, y-6, 12, TS+4, P.metD);
+  px(x+2, y-6, 12, 2, P.met);
+  for(var r=0;r<5;r++){
+    px(x+3, y-4+r*4, 10, 3, '#1b232e');
+    var on = ((t*3 + r*1.7 + cx) % 3) < 1.8;
+    px(x+11, y-4+r*4, 2, 2, on ? P.grn : '#25603f');
+  }
+}
+function sofa(cx, cy, w){
+  var x = cx*TS, y = cy*TS;
+  px(x+1, y+2, w*TS-2, 12, P.clothD);
+  px(x+1, y+2, w*TS-2, 4, P.cloth);
+  px(x+1, y+2, 3, 12, P.cloth);
+  px(x+w*TS-4, y+2, 3, 12, P.cloth);
+}
+function shelf(cx, cy, w){
+  var x = cx*TS, y = cy*TS;
+  px(x, y+2, w*TS, 13, P.woodD);
+  px(x, y+2, w*TS, 3, P.woodL);
+  for(var b=0;b<w*4;b++){
+    var bw = 2 + (b%3);
+    px(x+2+b*3, y+6, bw, 8, ['#8a5a4a','#5a6f8a','#7a8a5a','#8a7a4a'][b%4]);
+  }
+}
+function credenza(cx, cy, w){
+  var x = cx*TS, y = cy*TS;
+  px(x, y+4, w*TS, TS-5, P.woodD);
+  px(x, y+4, w*TS, 3, P.wood);
+  for(var i=1;i<w;i++) px(x+i*TS, y+7, 1, TS-8, '#3a2a1a');
+  for(var i2=0;i2<w;i2++) px(x+i2*TS+6, y+10, 4, 2, '#c49a56');
+  /* things standing on it */
+  px(x+4, y-3, 5, 8, '#9fb6c8'); px(x+5, y-2, 3, 5, '#5c86a8');
+  px(x+14, y-1, 7, 6, '#8a6a3a'); px(x+15, y, 5, 4, '#c49a56');
+  px(x+w*TS-14, y-4, 4, 9, '#7a8a5a'); px(x+w*TS-9, y-2, 4, 7, '#8a5a4a');
+}
+function filing(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+2, y+3, 12, TS-4, P.metD);
+  px(x+2, y+3, 12, 2, P.metL);
+  for(var d=0;d<3;d++){
+    px(x+3, y+6+d*3, 10, 2, '#232b38');
+    px(x+7, y+6+d*3, 3, 1, P.met);
+  }
+}
+function bin(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+5, y+6, 7, 8, '#39434f');
+  px(x+4, y+5, 9, 2, '#4e5a6b');
+  px(x+7, y+8, 1, 5, '#232b38');
+}
+function tvWall(cx, cy, w){
+  var x = cx*TS, y = cy*TS;
+  px(x, y+2, w*TS, 13, '#1a212b');
+  px(x+2, y+4, w*TS-4, 9, '#14364d');
+  px(x+4, y+6, 8, 1, '#7fd8ff'); px(x+4, y+8, 14, 1, '#4f9fd0');
+  px(x+w*TS-8, y+10, 4, 2, '#39e08a');
+}
+function vending(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+2, y, 12, TS+4, '#2b3342');
+  px(x+3, y+1, 8, 11, '#14364d');
+  for(var r=0;r<3;r++) for(var c=0;c<3;c++)
+    px(x+4+c*3, y+2+r*4, 2, 3, ['#e07a5a','#7ac0e0','#e0c05a'][(r+c)%3]);
+  px(x+12, y+3, 1, 6, '#8f9daa');
+  px(x+3, y+13, 8, 2, '#1a212b');
+}
+function counter(cx, cy, w){
+  var x = cx*TS, y = cy*TS;
+  px(x, y+4, w*TS, TS-5, '#4a5563');
+  px(x, y+4, w*TS, 3, '#5f6c7c');
+  px(x+5, y+8, 8, 5, '#2b3342');       /* sink */
+  px(x+6, y+9, 6, 3, '#1a212b');
+  px(x+w*TS-13, y+6, 8, 8, '#8a3a3a'); /* kettle */
+  px(x+w*TS-11, y+4, 4, 3, '#a85050');
+}
+function lamp(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+6, y+6, 3, 9, P.metD);
+  px(x+3, y+14, 9, 2, P.metD);
+  px(x+3, y+1, 9, 6, '#d8c48a');
+  px(x+3, y+1, 9, 2, '#f0e0b0');
+}
+function extinguisher(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+6, y+5, 5, 9, '#b03a30');
+  px(x+7, y+3, 3, 3, '#39434f');
+  px(x+6, y+8, 5, 1, '#e8e0d0');
+}
+function meetingTable(cx, cy, w, h){
+  var x = cx*TS, y = cy*TS;
+  px(x, y, w*TS, h*TS, P.wood);
+  px(x, y, w*TS, 3, P.woodL);
+  px(x, y+h*TS-3, w*TS, 3, P.woodD);
+  for(var i=0;i<w;i++){
+    px(x+i*TS+4, y-9, 9, 9, P.metD); px(x+i*TS+5, y-8, 7, 7, P.cloth);
+    px(x+i*TS+4, y+h*TS, 9, 9, P.metD); px(x+i*TS+5, y+h*TS+1, 7, 7, P.cloth);
+  }
+  px(x+6, y+5, 7, 5, '#aab4bd');
+  px(x+w*TS-16, y+6, 9, 4, '#8e99a3');
+  px(x+w*TS/2-3, y+4, 6, 8, '#2b3342');
+}
+function table(cx, cy, w){
+  var x = cx*TS, y = cy*TS;
+  px(x, y+3, w*TS, TS-4, P.wood);
+  px(x, y+3, w*TS, 2, P.woodL);
+  px(x, y+TS-3, w*TS, 2, P.woodD);
+  for(var i=0;i<w;i++){
+    px(x+i*TS+4, y-7, 9, 8, P.metD);        /* chairs above */
+    px(x+i*TS+5, y-6, 7, 6, P.cloth);
+    px(x+i*TS+5, y-7, 7, 2, P.clothD);
+    px(x+i*TS+4, y+TS, 9, 8, P.metD);       /* chairs below */
+    px(x+i*TS+5, y+TS+1, 7, 6, P.cloth);
+    px(x+i*TS+5, y+TS+6, 7, 2, P.clothD);
+  }
+  px(x+4, y+6, 5, 4, '#aab4bd'); px(x+w*TS-11, y+7, 6, 3, '#8e99a3');
+}
+function printer(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+2, y+4, 12, 10, P.metD);
+  px(x+2, y+4, 12, 3, P.met);
+  px(x+3, y+8, 10, 3, '#1b232e');
+  px(x+4, y+2, 8, 3, '#aab4bd');
+  px(x+11, y+5, 2, 2, P.grn);
+}
+function coffee(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+3, y+2, 10, 12, '#2b3342');
+  px(x+3, y+2, 10, 3, '#414d5e');
+  px(x+5, y+7, 6, 4, '#5a4231');
+  px(x+6, y+11, 4, 2, '#8e99a3');
+  px(x+11, y+4, 2, 2, P.red);
+}
+function boxes(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+2, y+5, 9, 9, '#8a6a45'); px(x+2, y+5, 9, 2, '#a5825a');
+  px(x+6, y+2, 7, 7, '#7a5c3c'); px(x+6, y+2, 7, 2, '#96754e');
+}
+function cooler(cx, cy){
+  var x = cx*TS, y = cy*TS;
+  px(x+4, y+2, 8, 13, P.metD);
+  px(x+5, y-4, 6, 7, '#5fa8d0');
+  px(x+5, y+6, 6, 4, '#22303f');
+}
+function mgrDesk(t){
+  var x = (MGR.x-2)*TS, y = MGR.y*TS;
+  /* rug under the whole setup */
+  px((MGR.x-3)*TS, (MGR.y-1)*TS, TS*7, TS*3+8, 'rgba(60,80,110,.16)');
+  px((MGR.x-3)*TS+3, (MGR.y-1)*TS+3, TS*7-6, TS*3+2, 'rgba(90,120,160,.10)');
+
+  /* the L: a wide top, and a wing dropping down on the right */
+  px(x, y+2, TS*5, TS-2, P.wood);
+  px(x, y+2, TS*5, 3, P.woodL);
+  px(x, y+TS-2, TS*5, 2, P.woodD);
+  px(x+TS*4, y+TS, TS, TS, P.wood);
+  px(x+TS*4, y+TS, TS, 2, P.woodL);
+  px(x+TS*4, y+TS*2-2, TS, 2, P.woodD);
+
+  /* the computer lives on the wing — the main top stays clear for the desk
+     itself, and nothing is drawn where the manager is sitting */
+  px(x+TS*4+1, y+TS+2, 14, 10, P.metD);
+  px(x+TS*4+2, y+TS+3, 12, 8, P.scrD);
+  for(var r=0;r<3;r++) px(x+TS*4+3, y+TS+4+r*3, 2 + ((t*2 + r*4)|0)%8, 1, P.scrL);
+  px(x+TS*4+4, y+TS+12, 8, 2, P.metD);
+
+  /* on the main top: phone on the left, papers, pen cup, mug */
+  px(x+3, y+5, 10, 8, '#1e2530');
+  px(x+4, y+6, 8, 3, '#39434f');
+  px(x+4, y+10, 8, 1, '#39434f');
+  px(x+TS*2-2, y+5, 9, 7, '#aab4bd');
+  px(x+TS*2, y+4, 9, 7, '#c2ccd4');
+  px(x+TS*3+2, y+6, 5, 7, '#2b3342');
+  px(x+TS*3+3, y+4, 1, 4, '#e0b060'); px(x+TS*3+5, y+4, 1, 4, '#7fb0e0');
+  px(x+TS+2, y+7, 5, 5, '#c8d2da');
+
+  /* the nameplate along the front edge */
+  px(x+TS*2-8, y+TS-6, 22, 5, '#8a6a3a');
+  px(x+TS*2-8, y+TS-6, 22, 2, '#c49a56');
+  px(x+TS*2-5, y+TS-5, 16, 2, '#3a2c16');
+
+  /* two visitor chairs, facing him across the desk */
+  [-1.6, 1.6].forEach(function(dx){
+    var vx = (MGR.x + dx)*TS;
+    px(vx+2, (MGR.y+1)*TS+4, 11, 11, P.metD);
+    px(vx+3, (MGR.y+1)*TS+5, 9, 8, P.cloth);
+    px(vx+3, (MGR.y+1)*TS+13, 9, 2, P.clothD);   /* back nearest us */
+  });
+}
+
+/* ═════════ the people ═════════ */
+var AG = [
+  {k:'files', name:'Files',     col:'#3fa9f5', shirt:'#3a5f8a', hair:'#33291f'},
+  {k:'music', name:'Music',     col:'#c061f0', shirt:'#5c3f7a', hair:'#4a2a20'},
+  {k:'sys',   name:'System',    col:'#39e08a', shirt:'#2f6b55', hair:'#1f2733'},
+  {k:'web',   name:'Web',       col:'#43d0f0', shirt:'#2f5f78', hair:'#3a2a1e'},
+  {k:'time',  name:'Reminders', col:'#f0a93a', shirt:'#8a6234', hair:'#241c16'},
+  {k:'scr',   name:'Screen',    col:'#5fd0e8', shirt:'#3a4d6b', hair:'#2b2119'}
+];
+var SKIN = ['#e0ac83','#c98f66','#f0c49c','#b87a55','#e8b892','#d09a70'];
+
+function shade(hexc, amt){
+  var n = parseInt(hexc.slice(1), 16);
+  var r = (n>>16)&255, g = (n>>8)&255, b = n&255;
+  function f(v){ return Math.max(0, Math.min(255, Math.round(v + (amt<0 ? v*amt : (255-v)*amt)))); }
+  return '#' + ((1<<24) + (f(r)<<16) + (f(g)<<8) + f(b)).toString(16).slice(1);
+}
+
+/* one character, 12 x 18, drawn from the feet up */
+function drawChar(cx, cy, dir, frame, a, skin, sitting){
+  var x = Math.round(cx) - 6, y = Math.round(cy) - 18;
+  var sh = a.shirt, hr = a.hair;
+  px(x+1, y+17, 10, 3, 'rgba(0,0,0,.28)');            /* shadow */
+
+  var swing = sitting ? 0 : [0,1,0,-1][frame];
+  /* legs */
+  if(sitting){
+    px(x+2, y+13, 4, 4, P.clothD);
+    px(x+6, y+13, 4, 4, P.clothD);
+  } else {
+    px(x+2, y+12 - Math.max(0,swing), 3, 5 + Math.max(0,swing), '#2b3342');
+    px(x+7, y+12 - Math.max(0,-swing), 3, 5 + Math.max(0,-swing), '#2b3342');
+    px(x+2, y+17, 3, 1, P.black); px(x+7, y+17, 3, 1, P.black);
+  }
+  /* body */
+  px(x+2, y+6, 8, 7, sh);
+  px(x+2, y+6, 8, 1, shade(sh, .2));
+  px(x+2, y+12, 8, 1, shade(sh, -.35));
+  /* arms */
+  if(dir === 2){ px(x+1, y+6, 2, 6, shade(sh,-.15)); }
+  else if(dir === 3){ px(x+9, y+6, 2, 6, shade(sh,-.15)); }
+  else {
+    px(x, y+6 + (sitting?1:Math.max(0,swing)), 2, 6, shade(sh,-.15));
+    px(x+10, y+6 + (sitting?1:Math.max(0,-swing)), 2, 6, shade(sh,-.15));
+  }
+  if(sitting){ px(x, y+11, 2, 2, skin); px(x+10, y+11, 2, 2, skin); }
+  /* head */
+  px(x+2, y, 8, 7, skin);
+  px(x+2, y+6, 8, 1, shade(skin, -.2));
+  /* hair by direction */
+  px(x+1, y-1, 10, 3, hr);
+  if(dir === 1){ px(x+2, y+1, 8, 5, hr); }
+  else if(dir === 2){ px(x+1, y+1, 3, 4, hr); px(x+8, y+1, 3, 3, hr); }
+  else if(dir === 3){ px(x+8, y+1, 3, 4, hr); px(x+1, y+1, 3, 3, hr); }
+  else { px(x+1, y+1, 2, 3, hr); px(x+9, y+1, 2, 3, hr); }
+  /* eyes */
+  if(dir === 0){ px(x+4, y+3, 1, 2, P.black); px(x+7, y+3, 1, 2, P.black); }
+  if(dir === 2){ px(x+3, y+3, 1, 2, P.black); }
+  if(dir === 3){ px(x+8, y+3, 1, 2, P.black); }
+}
+function bubble(cx, cy, kind){
+  var x = Math.round(cx) - 7, y = Math.round(cy) - 36;
+  px(x, y, 14, 12, '#e9f2fa');
+  px(x+1, y+12, 3, 2, '#e9f2fa');
+  px(x, y, 14, 1, '#b9c9d8'); px(x, y+11, 14, 1, '#b9c9d8');
+  if(kind === 'idle'){
+    px(x+3, y+3, 4, 1, '#5b7d99'); px(x+6, y+4, 1, 2, '#5b7d99'); px(x+3, y+6, 4, 1, '#5b7d99');
+    px(x+8, y+2, 3, 1, '#5b7d99'); px(x+10, y+3, 1, 1, '#5b7d99'); px(x+8, y+4, 3, 1, '#5b7d99');
+  } else if(kind === 'work'){
+    px(x+5, y+3, 4, 6, '#2b9c63'); px(x+3, y+5, 8, 2, '#2b9c63');
+    px(x+6, y+5, 2, 2, '#e9f2fa');
+  } else if(kind === 'talk'){
+    px(x+3, y+4, 8, 1, '#5b7d99'); px(x+3, y+6, 6, 1, '#5b7d99'); px(x+3, y+8, 7, 1, '#5b7d99');
+  } else if(kind === 'done'){
+    px(x+4, y+6, 2, 3, '#2b9c63'); px(x+6, y+7, 2, 2, '#2b9c63'); px(x+8, y+3, 2, 5, '#2b9c63');
+  }
+}
+
+/* ═════════ state ═════════ */
+var TASKS = [
+  'downloads folder scan karo',
+  'focus playlist banao',
+  'system logs ka report banao',
+  'aaj ki tech news laao',
+  '9 baje backup ka reminder',
+  'screen ka shot lekar save karo'
+];
+var staff = AG.map(function(a, i){
+  var b = BOOTHS[i];
+  return {a:a, i:i, skin:SKIN[i], booth:b,
+    seat:{x:b.x0 + 1.5, y:b.y0 + 1.95},
+    pos:{x:(b.x0 + 1.5)*TS, y:(b.y0 + 1.95)*TS},
+    dir:1, frame:0, phase:0, sitting:true, state:'idle', bub:null};
+});
+var manager = {pos:{x:MGR.x*TS + 8, y:MGR.y*TS}, dir:0,
+               a:{shirt:'#2f3f5c', hair:'#20262f'}, skin:'#dda87e', bub:null};
+
+var job = null, story = [], si = 0, stepT = 0, T0 = performance.now();
+
+function pathToMgr(s){
+  var bx = s.booth.x0 + 1.5;
+  var lane = DOOR.x + .5;                 /* the clear column by the door */
+  return [{x:bx, y:s.booth.y0 + 1.95},
+          {x:bx, y:s.booth.y0 + 3.6},
+          {x:bx, y:CORR_Y},
+          {x:lane, y:CORR_Y},
+          {x:lane, y:VISIT.y},              /* in and down the side  */
+          {x:MGR.x + .6, y:VISIT.y}];       /* stand facing the desk */
+}
+function pathBack(s){ return pathToMgr(s).slice().reverse(); }
+
+function tileToPx(p){ return {x:p.x*TS, y:p.y*TS}; }
+function pathLen(pts){
+  var n = 0;
+  for(var i=1;i<pts.length;i++){
+    n += Math.abs(pts[i].x-pts[i-1].x) + Math.abs(pts[i].y-pts[i-1].y);
+  }
+  return n;
+}
+function walkAt(pts, u){
+  var total = pathLen(pts), want = u*total, acc = 0;
+  for(var i=1;i<pts.length;i++){
+    var a = pts[i-1], b = pts[i];
+    var d = Math.abs(b.x-a.x) + Math.abs(b.y-a.y);
+    if(acc + d >= want || i === pts.length-1){
+      var f = d ? Math.max(0, Math.min(1, (want-acc)/d)) : 1;
+      return {x:a.x + (b.x-a.x)*f, y:a.y + (b.y-a.y)*f,
+              dx:b.x-a.x, dy:b.y-a.y};
+    }
+    acc += d;
+  }
+}
+function faceOf(dx, dy){
+  if(Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 3 : 2;
+  return dy > 0 ? 0 : 1;
+}
+function setState(s, st){
+  s.state = st;
+  s.bub = st === 'working' ? 'work' : st === 'review' ? 'done' : null;
+  paintChrome();
+}
+
+function begin(){
+  var s = staff[Math.floor(Math.random()*staff.length)];
+  job = {s:s, task:TASKS[s.i]};
+  var out = pathToMgr(s), back = pathBack(s);
+  story = [
+    {t:1.4, say:'manager <b>' + s.a.name + '</b> ko bula raha hai',
+     enter:function(){ s.bub = 'talk'; manager.bub = 'talk'; ring = {x:s.seat.x, y:s.seat.y, t:0}; }},
+    {walk:out, say:s.a.name + ' manager ke cabin ja raha hai',
+     enter:function(){ s.sitting = false; s.bub = null; manager.bub = null; }},
+    {t:1.6, say:'manager kaam de raha hai &mdash; <b>' + job.task + '</b>',
+     enter:function(){ s.dir = 1; s.bub = 'talk'; manager.bub = 'talk'; carry = true; }},
+    {walk:back, say:s.a.name + ' kaam lekar apni desk par ja raha hai',
+     enter:function(){ s.bub = null; manager.bub = null; }},
+    {t:3.4, say:'<b>' + s.a.name + '</b> kaam kar raha hai&hellip;',
+     enter:function(){ s.sitting = true; s.dir = 1; carry = false; setState(s, 'working'); }},
+    {walk:out, say:s.a.name + ' kaam jama karne ja raha hai',
+     enter:function(){ s.sitting = false; setState(s, 'review'); carry = true; }},
+    {t:1.5, say:'manager result check kar raha hai',
+     enter:function(){ s.dir = 1; s.bub = 'talk'; manager.bub = 'talk'; carry = false; }},
+    {walk:back, say:s.a.name + ' wapas apni desk par',
+     enter:function(){ s.bub = null; manager.bub = null; }},
+    {t:1.6, say:'response bhej diya &mdash; floor phir se shaant',
+     enter:function(){ s.sitting = true; s.dir = 1; setState(s, 'idle'); }}
+  ];
+  si = -1; next();
+  /* ?step=1&at=.5 drops you into the middle of a step — handy for grabs */
+  var d = new URLSearchParams(location.search), js = +d.get('step');
+  if(js){ while(si < js) next(); stepT = (+d.get('at') || 0) * story[si].dur; }
+}
+function next(){
+  si++;
+  if(si >= story.length){ job = null; q('say').innerHTML = 'floor idle &mdash; agla request ka intezaar'; setTimeout(begin, 1100); return; }
+  var s = story[si];
+  stepT = 0;
+  s.dur = s.walk ? pathLen(s.walk)/4.2 : s.t;
+  if(s.enter) s.enter();
+  q('say').innerHTML = s.say;
+}
+var ring = null, carry = false;
+
+/* ═════════ chrome ═════════ */
+function paintChrome(){
+  q('who').innerHTML = staff.map(function(s){
+    var c = s.state === 'working' ? '#39e08a' : s.state === 'review' ? '#f0a93a' : '#8f9daa';
+    return '<span class="wa"><i style="background:' + s.a.col + '"></i>' + s.a.name
+      + ' <em style="color:' + c + '">' + (s.state === 'idle' ? 'idle' : s.state) + '</em></span>';
+  }).join('');
+  var busy = staff.filter(function(s){ return s.state !== 'idle'; }).length;
+  q('fBusy').textContent = busy + '/6 busy';
+}
+document.querySelectorAll('.tab').forEach(function(t){
+  t.onclick = function(){
+    document.querySelectorAll('.tab').forEach(function(o){ o.classList.remove('on'); });
+    t.classList.add('on');
+  };
+});
+paintChrome();
+
+/* name tags live in the DOM, so the text stays crisp */
+function paintTags(){
+  var html = staff.map(function(s){
+    var cls = s.state === 'working' ? ' on' : s.state === 'review' ? ' rev' : '';
+    return '<div class="tag' + cls + '" style="left:' + (s.pos.x/W*100) + '%;top:'
+      + ((s.pos.y + 4)/H*100) + '%">' + s.a.name + '</div>';
+  }).join('');
+  q('tags').innerHTML = html
+    + '<div class="tag" style="left:' + (manager.pos.x/W*100) + '%;top:'
+    + ((manager.pos.y - 30)/H*100) + '%">Manager</div>';
+}
+
+/* ═════════ frame ═════════ */
+var last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt = Math.min(.05, (now - last)/1000); last = now;
+  var t = (now - T0)/1000;
+
+  if(job){
+    var s = story[si], j = job.s;
+    stepT += dt;
+    var u = Math.min(1, stepT/s.dur);
+    if(s.walk){
+      var w = walkAt(s.walk, u);
+      var nx = w.x*TS, ny = w.y*TS;
+      j.phase += (Math.abs(nx - j.pos.x) + Math.abs(ny - j.pos.y)) * .16;
+      j.pos.x = nx; j.pos.y = ny;
+      j.dir = faceOf(w.dx, w.dy);
+      j.frame = Math.floor(j.phase) % 4;
+    } else {
+      j.frame = 0;
+      if(s.say.indexOf('kaam kar raha') > -1) j.frame = (Math.floor(t*7) % 2) ? 1 : 0;
+    }
+    q('fBar').style.width = Math.round(u*100) + '%';
+    q('fPct').textContent = Math.round(u*100) + '%';
+    if(u >= 1) next();
+  }
+  if(ring){ ring.t += dt; if(ring.t > 1.2) ring = null; }
+
+  /* ---- paint ---- */
+  px(0, 0, W, H, P.void);
+  drawFloor();
+
+  /* ---- manager's cabin: x 1..9, y 8..12 (col 8 is the walk-in lane) ---- */
+  credenza(1, 8, 4);
+  shelf(5, 8, 3);
+  lamp(1, 10); plant(9, 9); filing(9, 11); bin(9, 12);
+  sofa(2, 12, 3);
+  px(5*TS, 12*TS+2, TS*2, 10, P.woodD);      /* low side table */
+  px(5*TS+3, 12*TS-1, 6, 5, '#aab4bd');
+  px(6*TS+4, 12*TS+1, 5, 4, '#8e99a3');
+  /* ---- meeting room: x 11..16, y 8..12 ---- */
+  px(11*TS, 8*TS, 6*TS, 5*TS, 'rgba(70,110,150,.07)');
+  tvWall(12, 8, 3);
+  meetingTable(12, 10, 4, 1);
+  plant(11, 12); plant(16, 8); bin(16, 12);
+  /* ---- server room: x 18..24, y 8..12 ---- */
+  for(var r=0;r<3;r++) serverRack(18 + r*2, 9, t);
+  for(var r2=0;r2<3;r2++) serverRack(18 + r2*2, 12, t);
+  extinguisher(24, 8); boxes(24, 11); filing(24, 9);
+  plant(18, 12); cooler(23, 12);
+  /* ---- the open floor between the desks and the rooms ---- */
+  px(2*TS, 4*TS+6, 8*TS, 2*TS, 'rgba(70,110,150,.09)');
+  table(3, 5, 5);
+  plant(1, 4); plant(24, 4); plant(9, 4);
+  printer(10, 4); filing(11, 4); boxes(19, 4); bin(12, 5); plant(17, 4);
+  counter(20, 5, 3); vending(23, 5); cooler(18, 5);
+  sofa(13, 5, 4);
+
+  drawWalls();
+  wallDecor(t);
+  mgrDesk(t);
+
+  BOOTHS.forEach(function(b, i){ partition(b); deskUnit(b, i, staff[i].state); });
+  partition({x0: BOOTHS[5].x0 + 5, y0: 2});
+
+  /* the call ring on the floor */
+  if(ring){
+    var rr = 4 + ring.t*16, a = Math.max(0, .55 - ring.t*.5);
+    ctx.strokeStyle = 'rgba(67,208,240,' + a + ')';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(ring.x*TS, ring.y*TS + 8, rr, 0, 6.283); ctx.stroke();
+  }
+
+  /* chairs, then whoever is on them, sorted so nothing looks inside-out */
+  staff.forEach(function(s){
+    chair(s.booth.x0 + 1, s.booth.y0 + 1, s.sitting ? 1 : 0);
+  });
+  bossChair(MGR.x, MGR.y - 1);
+
+  var actors = staff.map(function(s){ return {y:s.pos.y, d:function(){
+    drawChar(s.pos.x, s.pos.y, s.dir, s.frame, s.a, s.skin, s.sitting);
+    if(s.bub) bubble(s.pos.x, s.pos.y, s.bub);
+  }}; });
+  actors.push({y:manager.pos.y, d:function(){
+    drawChar(manager.pos.x, manager.pos.y, 0, 0, manager.a, manager.skin, true);
+    if(manager.bub) bubble(manager.pos.x, manager.pos.y, manager.bub);
+  }});
+  actors.sort(function(a,b){ return a.y - b.y; }).forEach(function(a){ a.d(); });
+
+  /* the task packet, if someone is carrying it */
+  if(carry && job){
+    var p = job.s.pos;
+    px(p.x - 3, p.y - 22, 7, 5, '#1d5a3c');
+    px(p.x - 3, p.y - 22, 7, 1, '#8ff0c0');
+    px(p.x - 1, p.y - 21, 3, 3, '#39e08a');
+  }
+
+  /* a soft warm pool under each desk lamp + the room's own gloom */
+  ctx.fillStyle = 'rgba(10,16,26,.18)';
+  ctx.fillRect(0, 0, W, H);
+
+  paintTags();
+}
+paintChrome(); paintTags();
+requestAnimationFrame(frame);
+setTimeout(begin, 900);
+})();
+</script>

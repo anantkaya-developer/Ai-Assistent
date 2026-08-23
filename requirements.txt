@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+websockets
+httpx
+
+# macOS's own text recogniser, for reading the screen. System frameworks,
+# so this is bindings only -- no model and no download.
+pyobjc-framework-Vision
+pyobjc-framework-Quartz
