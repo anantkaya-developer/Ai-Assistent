@@ -152,7 +152,7 @@ class Watcher:
         if not context.strip():
             return None
 
-        verdict = await self.gpt.json(SYSTEM, context, tier="small")
+        verdict = await self.gpt.json(SYSTEM, context, model=config.GPT_SMALL)
         if not verdict.get("speak"):
             return None
         text = str(verdict.get("text") or "").strip()

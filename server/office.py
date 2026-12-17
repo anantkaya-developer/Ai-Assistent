@@ -31,13 +31,13 @@ class Worker:
     """One desk: a name, a brief, and what they are allowed to touch."""
 
     def __init__(self, key: str, name: str, title: str, brief: str, *,
-                 uses_devices: bool = False, tier: str = "smart"):
+                 uses_devices: bool = False, model: str = ""):
         self.key = key
         self.name = name
         self.title = title
         self.brief = brief
         self.uses_devices = uses_devices
-        self.tier = tier
+        self.model = model
         self.state = "idle"
         self.task = ""
         self.since = time.time()
@@ -63,8 +63,7 @@ STAFF = [
            "owner's devices and must never claim a reading from one. Answer "
            "the task you were given, in full but without padding, and say "
            "plainly when you are not sure. Facts you cannot verify are worth "
-           "less than an honest 'pata nahi'.",
-           tier="fast"),  # explaining/writing: fast tier, half the smart price
+           "less than an honest 'pata nahi'."),
     Worker("operator", "Om", "Operations",
            "You run things on the owner's actual Mac and phone. Every tool you "
            "have is real and takes effect the moment you call it. Chain as many "
@@ -77,13 +76,13 @@ STAFF = [
            "given the material and the audience. Match the owner's own voice -- "
            "short Hinglish sentences, nothing florid. Hand back only the text "
            "itself, with no preamble and no 'here is your draft'.",
-           tier="small"),
+           model=config.GPT_SMALL),
     Worker("analyst", "Ira", "Analysis",
            "You are given raw material -- a listing, a transcript, a page of "
            "results, notes -- and you find what matters in it. Lead with the "
            "single most important thing, then at most four supporting points. "
            "Never invent a number that is not in the material you were given.",
-           tier="small"),
+           model=config.GPT_SMALL),
 ]
 
 MANAGER = """You are the manager of the owner's small AI office. Four people
@@ -228,7 +227,8 @@ class Office:
                     {"role": "user", "content": task}]
 
         if not worker.uses_devices:
-            return await self.gpt.say(messages, tier=worker.tier,
+            return await self.gpt.say(messages,
+                                      model=worker.model or config.GPT_MODEL,
                                       max_tokens=900)
 
         catalog = self.hub.catalog()
