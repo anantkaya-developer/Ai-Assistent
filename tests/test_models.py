@@ -21,7 +21,8 @@ sys.path.insert(0, str(ROOT))
 
 import httpx
 
-from server import gpt, models
+from server import config, gpt, models
+from server.computer import Computer
 
 passed = failed = 0
 
@@ -83,9 +84,9 @@ def bodies(seen):
 
 # ---- tiers ---------------------------------------------------------------
 
-check("default tiers keep the old models",
-      models.tiers() == {"smart": "gpt-4o", "fast": "gpt-4o-mini",
-                         "small": "gpt-4o-mini"}, models.tiers())
+check("default tiers are the current low-cost lineup",
+      models.tiers() == {"smart": "gpt-6.2-sol", "fast": "gpt-6.1-terra",
+                         "small": "gpt-6-luna"}, models.tiers())
 
 os.environ["ASSISTANT_GPT"] = "legacy-smart"
 os.environ["ASSISTANT_MODEL_SMART"] = "new-smart"
@@ -231,9 +232,15 @@ seen.clear()
 check("a zero budget means no ceiling, as before",
       run(budgeted(0)) == "" and len(seen) == 1)
 
-os.environ["ASSISTANT_DAILY_TOKEN_BUDGET"] = "not-a-number"
-check("a garbled budget setting is ignored, not fatal",
+check("the budget brake ships on, sized for a normal day",
+      models.daily_token_budget() == models.DEFAULT_DAILY_TOKEN_BUDGET
+      == 500_000)
+os.environ["ASSISTANT_DAILY_TOKEN_BUDGET"] = "0"
+check("an explicit zero still switches the brake off",
       models.daily_token_budget() == 0)
+os.environ["ASSISTANT_DAILY_TOKEN_BUDGET"] = "not-a-number"
+check("a garbled budget setting falls back to the default, not fatal",
+      models.daily_token_budget() == models.DEFAULT_DAILY_TOKEN_BUDGET)
 os.environ["ASSISTANT_DAILY_TOKEN_BUDGET"] = "5000"
 check("the budget reads from the env", models.daily_token_budget() == 5000)
 del os.environ["ASSISTANT_DAILY_TOKEN_BUDGET"]
@@ -373,6 +380,93 @@ check("with no key the cloud half reports itself unavailable",
       available is False and "key" in message, message)
 check("and no request is attempted", not seen)
 
+
+
+# ---- output caps and cloud voice -------------------------------------------
+
+seen.clear()
+run(tier_calls())
+caps = [b["max_tokens"] for b in bodies(seen)]
+check("unnamed max_tokens takes the tier cap",
+      caps[:3] == [models.DEFAULT_MAX_TOKENS["smart"],
+                   models.DEFAULT_MAX_TOKENS["fast"],
+                   models.DEFAULT_MAX_TOKENS["small"]], caps)
+check("the small cap is the tightest (low charge by default)",
+      models.DEFAULT_MAX_TOKENS["small"] < models.DEFAULT_MAX_TOKENS["fast"]
+      < models.DEFAULT_MAX_TOKENS["smart"])
+
+
+async def speak_call():
+    client = make_gpt(capture)
+    try:
+        await client.speak("namaste")
+        return ""
+    except gpt.Unavailable as exc:
+        return str(exc)
+    finally:
+        await client.close()
+
+
+seen.clear()
+saved_tts = config.TTS_MODEL
+config.TTS_MODEL = ""
+check("cloud voice is off by default and refuses cleanly",
+      "band hai" in run(speak_call()) and not seen)
+config.TTS_MODEL = "tts-1"
+
+
+def tts_gone(request):
+    seen.append(request)
+    return httpx.Response(404, text="model not found")
+
+
+async def speak_gone():
+    client = make_gpt(tts_gone)
+    try:
+        await client.speak("namaste")
+        return ""
+    except gpt.Unavailable as exc:
+        return str(exc)
+    finally:
+        await client.close()
+
+
+gone = run(speak_gone())
+check("a dead tts-1 fails gracefully with the migration hint",
+      "2027-01-06" in gone and "muft awaaz" in gone, gone)
+config.TTS_MODEL = saved_tts
+
+
+# ---- screen control bills the fast tier ------------------------------------
+
+class _FakeDevice:
+    device_id = "mac-1"
+    def skill(self, name):
+        return True
+
+
+class _FakeHub:
+    def connected(self):
+        return [_FakeDevice()]
+    async def invoke(self, device_id, skill, args):
+        return {"ok": True, "output": {"image": "zz", "width": 100,
+                "height": 100, "screen_width": 100, "screen_height": 100}}
+
+
+class _FakeGPT:
+    def __init__(self):
+        self.tiers_seen = []
+    def available(self):
+        return True
+    async def say(self, messages, **kw):
+        self.tiers_seen.append(kw.get("tier"))
+        return '{"action": "done", "say": "ho gaya"}'
+
+
+fake_gpt = _FakeGPT()
+run(Computer(_FakeHub(), fake_gpt).run("kuch karo"))
+check("screen control runs on the fast (vision) tier",
+      fake_gpt.tiers_seen == ["fast"], fake_gpt.tiers_seen)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

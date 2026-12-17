@@ -63,7 +63,8 @@ STAFF = [
            "owner's devices and must never claim a reading from one. Answer "
            "the task you were given, in full but without padding, and say "
            "plainly when you are not sure. Facts you cannot verify are worth "
-           "less than an honest 'pata nahi'."),
+           "less than an honest 'pata nahi'.",
+           tier="fast"),  # explaining/writing: fast tier, half the smart price
     Worker("operator", "Om", "Operations",
            "You run things on the owner's actual Mac and phone. Every tool you "
            "have is real and takes effect the moment you call it. Chain as many "
