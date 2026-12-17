@@ -112,11 +112,17 @@ sirf tab chalta hai jab in aath mein se koi kaam ho.
 Cloud calls model ka naam nahi, **tier** maangte hain — kaunsa model chalega
 ye ek jagah (`server/models.py`) tay hota hai:
 
-| Tier | Kaam | Default | Badalna ho to |
-|---|---|---|---|
-| `smart` | planning, screenshot, code | `gpt-4o` | `ASSISTANT_MODEL_SMART` |
-| `fast` | roz ke cloud jawab | small wala | `ASSISTANT_MODEL_FAST` |
-| `small` | timer wale kaam (watcher, drafting) | `gpt-4o-mini` | `ASSISTANT_MODEL_SMALL` |
+| Tier | Kaam | Default | Daam ($/10 lakh token, in/out) | Badalna ho to |
+|---|---|---|---|---|
+| `smart` | planning, mission, code | `gpt-6.2-sol` | 2 / 10 | `ASSISTANT_MODEL_SMART` |
+| `fast` | screenshot/screen control, likhna, notes | `gpt-6.1-terra` | 1 / 5 | `ASSISTANT_MODEL_FAST` |
+| `small` | timer wale kaam (watcher, drafting) | `gpt-6-luna` | 0.10 / 0.50 | `ASSISTANT_MODEL_SMALL` |
+
+Purane default (gpt-4o family) **14 January 2027 ko band** ho rahe the,
+isliye hata diye gaye hain -- naye model saste bhi hain aur behtar bhi.
+Screen control jaan-boojh ke `fast` tier pe hai: har step pe screenshot
+jaata hai, aur wahi sabse mehenga loop hai; planning aur code `smart`
+pe rehte hain jahan gehri soch kaam aati hai.
 
 Purane `ASSISTANT_GPT` / `ASSISTANT_GPT_SMALL` bhi chalte hain. Primary model
 baar baar fail ho (429/5xx/network) to ek baar **fallback** model try hota
@@ -125,16 +131,104 @@ chuno ya `none` likh ke band kar do. Galat request (400 jaise) pe fallback
 nahi hota, wo doosre model pe bhi utni hi galat hai.
 
 Har call ke tokens `data/usage.json` mein model-wise, din-wise likhe jaate
-hain, aur server startup pe aaj ka usage print karta hai. Roz ka kharcha
-rokna ho to ceiling lagao:
+hain, aur server startup pe aaj ka usage print karta hai.
+
+**Budget brake default mein ON hai: 500,000 tokens/day.** Andaza ye hai:
+watcher (har 5 minute, raat ko band) ~125k small tokens/day, ek 20-step
+mission ~90k smart tokens, screen control ke 12 step kuch das-hazaar fast
+tokens. Matlab aam din -- watcher + do mission + thoda screen kaam --
+aaram se andar rehta hai aur kharcha aam taur pe **$1/day se kam** padta
+hai; brake sirf us din lagega jab kuch loop mein phans gaya ho. Badalna
+ho to:
 
 ```bash
-export ASSISTANT_DAILY_TOKEN_BUDGET=200000   # tokens per day, sab models mila ke
+export ASSISTANT_DAILY_TOKEN_BUDGET=200000   # aur sakht ceiling
+export ASSISTANT_DAILY_TOKEN_BUDGET=0        # brake band (koi ceiling nahi)
 ```
 
-Default mein koi ceiling nahi hai — brake tabhi lagega jab aap lagao ge.
 Ceiling hit hote hi cloud skills Hinglish mein mana kar deti hain aur local
 assistant waise hi chalta rehta hai.
+
+## Gmail aur Calendar jodna
+
+OpenAI key ki tarah ye bhi optional hai: Google connected nahi hai to email
+aur calendar wali skills catalog mein aati hi nahi, aur assistant waisa hi
+rehta hai jaisa pehle tha. Jodne ke baad ye bol sakte ho:
+
+| Aap bolo | Kya hoga |
+|---|---|
+| "mere email check karo" | inbox ke naye email, bhejnewala + subject |
+| "promotions kitne hain" | ginti aur kuch namoone, kuch delete nahi hoga |
+| "saare promotions trash kar do" | pehle ginti dikhegi, confirm karne pe Trash mein (30 din tak wapas aa sakte hain) |
+| "Priya ko email bhejo ki kal milte hain" | pehle pura email dikha ke confirm maangega |
+| "is hafte calendar mein kya hai" | aane wale event |
+| "28 December 10 baje assignment ka event banao" | confirm karke event ban jayega |
+
+Email bhejna, trash karna aur event banana -- teeno pehle confirmation
+maangte hain. Permanent delete ka koi rasta hi nahi rakha hai; trash hi
+hota hai.
+
+### Setup (ek baar, ~10 minute)
+
+OAuth client aapka apna hoga -- is project ka koi shared client nahi hai,
+isliye koi secret kahin leak nahi hota aur token sirf aapki machine pe
+rehta hai.
+
+1. [Google Cloud Console](https://console.cloud.google.com/) kholo aur
+   upar se **naya project** banao (naam kuch bhi, jaise `mera-assistant`).
+2. **APIs & Services > Library** mein jaake do API enable karo:
+   **Gmail API** aur **Google Calendar API**.
+3. **APIs & Services > OAuth consent screen**:
+   - User type **External** chuno, app ka naam aur apna email bharo.
+   - **Test users** mein apna khud ka Gmail address add karo. (App
+     "testing" mode mein rahega, isliye Google consent screen pe
+     "unverified app" ki warning dikhayega -- wo aapka apna app hai,
+     **Advanced > Go to ... (unsafe)** dabake aage badho.)
+   - Ek zaroori baat: testing mode mein refresh token **7 din** mein
+     expire ho jata hai, phir `./run.sh google-connect` dobara chalana
+     padega. Isse bachna hai to consent screen ko **Publish app** karke
+     production mein le jao -- apne personal use ke liye verification
+     ki zarurat nahi padti, bas warning wala step rehta hai.
+4. **APIs & Services > Credentials > Create credentials > OAuth client
+   ID**: application type **Desktop app** chuno, naam do, create karo.
+5. Bane hue client ke saamne **download (JSON)** wala button dabao. File
+   ko project ke `data/` folder mein is naam se rakho:
+
+   ```
+   data/google_client.json
+   ```
+
+6. Ab connect karo:
+
+   ```bash
+   ./run.sh google-connect
+   ```
+
+   Browser mein Google consent khulega. Wahi account chuno jiska email
+   chahiye, saari permissions allow karo. "Ho gaya" dikhe to tab band
+   karke terminal pe wapas aao.
+7. Server restart karo (`./launchd/restart.sh`) aur bolo: "mere email
+   check karo".
+
+Check karna ho to `./run.sh google-status`. Band karna ho to
+`./run.sh google-disconnect` -- ye Google se permission wapas bhi leta hai
+aur token file bhi hata deta hai. Google ki taraf se kabhi bhi
+[myaccount.google.com/permissions](https://myaccount.google.com/permissions)
+se bhi access band kar sakte ho.
+
+### Permissions (scopes) ka matlab
+
+Sirf teen maangi jaati hain, isse zyada nahi:
+
+- **gmail.modify** -- email padhna/search karna aur Trash mein daalna.
+  Isse permanent delete **nahi** ho sakta.
+- **gmail.send** -- email bhejna. Alag isliye hai taaki consent screen pe
+  saaf dikhe ki bhejna bhi shamil hai.
+- **calendar.events** -- event dekhna aur banana. Calendar ki sharing
+  settings ya poora calendar delete karna ismein nahi aata.
+
+Token `data/google_token.json` mein rehta hai (chmod 600, git mein nahi
+jaata) aur access token apne aap refresh hota rehta hai.
 
 ## Security
 
@@ -274,6 +368,7 @@ Kuch data delete karta ho to `dangerous=True` lagao; tab pehle confirmation maan
 ```
 server/     brain (Ollama), hub (device routing), auth, web UI
             cloud.py — jo bhi OpenAI maangta hai, sab ek jagah
+            google.py — Gmail + Calendar, jab tak connect na karo tab tak gayab
             autopilot / computer / office / lifesearch / forge / scribe / watcher
 agents/mac/ Mac agent + uski skills (control.py = mouse-keyboard)
             skills/plugins/ — jo skills model ne likhi hain
@@ -288,6 +383,16 @@ pe hoti hai (Whisper), koi audio bahar nahi jaata. Header mein **"awaaz"**
 checkbox on karo to jawab bol ke bhi sunayega.
 
 Pehli baar Whisper model download hoga (~500MB). Uske baad har command ~4 second.
+
+Bolne wali awaaz bhi browser ki apni hai -- muft, aur yahi default hai.
+Cloud awaaz (`/speak`) **band hai jab tak `ASSISTANT_TTS` set na karo**:
+purana default model `tts-1` **6 January 2027 ko band** ho raha hai aur
+uska successor `/audio/speech` pe hai hi nahi (wo Realtime API pe hai,
+aur mehenga bhi hai -- ~$0.024/minute). Isliye tooti hui cheez default
+rakhne ke bajaye cloud awaaz opt-in kar di hai; migration (Realtime API)
+aage ka kaam hai. Agar kahin `ASSISTANT_TTS=tts-1` set hai to server
+startup pe chetaavni dega, aur model band hone ke baad bhi browser ki
+muft awaaz waise hi chalegi -- kuch tootega nahi.
 
 ### Phone pe mic chahiye to HTTPS chahiye
 
@@ -326,7 +431,7 @@ Logs: `tail -f data/logs/*.log`
 ./run.sh test
 ```
 
-275+ test chalte hain:
+310+ test chalte hain:
 
 | Suite | Kya check karta hai |
 |---|---|
@@ -334,6 +439,7 @@ Logs: `tail -f data/logs/*.log`
 | `test_integration.py` (13) | asli server + asli agent + asli skills, model stub karke |
 | `tests/test_android.py` (35) | saare Android skills, nakli Termux pe |
 | `tests/test_cloud.py` (55) | cloud half — generated code ka review, click coordinates, index consistency, bina key ke sab chhupa rehna. Ek bhi OpenAI call nahi jaati. |
+| `tests/test_google.py` (35) | OAuth URL, token refresh, Gmail search/trash/send, calendar -- sab nakli Google pe, ek bhi asli call nahi |
 | `tests/test_models.py` (36) | model tiers, usage ledger, daily budget brake, fallback aur Retry-After — sab nakli transport pe, ek bhi asli call nahi. |
 
 `test_integration.py` mein iPhone wale surfaces bhi hain — `/ask` ka plain text
