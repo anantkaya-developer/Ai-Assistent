@@ -267,4 +267,4 @@ class LifeSearch:
                 "of stretching. Hinglish -- Hindi words in English letters, "
                 "never Devanagari, never plain English. Address them as 'aap'."},
             {"role": "user", "content": f"Sawaal: {question}\n\nUnki files se:\n{sources}"},
-        ], tier="fast", max_tokens=600)  # synthesis from excerpts: fast tier
+        ], max_tokens=600)
