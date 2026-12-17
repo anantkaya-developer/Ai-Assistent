@@ -107,6 +107,35 @@ Do cheezein saaf saaf:
 Kharcha kam rakhne ke liye routing abhi bhi local Ollama karta hai. OpenAI
 sirf tab chalta hai jab in aath mein se koi kaam ho.
 
+### Model tiers, usage aur budget
+
+Cloud calls model ka naam nahi, **tier** maangte hain — kaunsa model chalega
+ye ek jagah (`server/models.py`) tay hota hai:
+
+| Tier | Kaam | Default | Badalna ho to |
+|---|---|---|---|
+| `smart` | planning, screenshot, code | `gpt-4o` | `ASSISTANT_MODEL_SMART` |
+| `fast` | roz ke cloud jawab | small wala | `ASSISTANT_MODEL_FAST` |
+| `small` | timer wale kaam (watcher, drafting) | `gpt-4o-mini` | `ASSISTANT_MODEL_SMALL` |
+
+Purane `ASSISTANT_GPT` / `ASSISTANT_GPT_SMALL` bhi chalte hain. Primary model
+baar baar fail ho (429/5xx/network) to ek baar **fallback** model try hota
+hai — default mein small tier; `ASSISTANT_MODEL_FALLBACK` se doosra model
+chuno ya `none` likh ke band kar do. Galat request (400 jaise) pe fallback
+nahi hota, wo doosre model pe bhi utni hi galat hai.
+
+Har call ke tokens `data/usage.json` mein model-wise, din-wise likhe jaate
+hain, aur server startup pe aaj ka usage print karta hai. Roz ka kharcha
+rokna ho to ceiling lagao:
+
+```bash
+export ASSISTANT_DAILY_TOKEN_BUDGET=200000   # tokens per day, sab models mila ke
+```
+
+Default mein koi ceiling nahi hai — brake tabhi lagega jab aap lagao ge.
+Ceiling hit hote hi cloud skills Hinglish mein mana kar deti hain aur local
+assistant waise hi chalta rehta hai.
+
 ## Security
 
 Ye system aapke device pe kuch bhi chala sakta hai, isliye teen taale lage hain:
@@ -305,6 +334,7 @@ Logs: `tail -f data/logs/*.log`
 | `test_integration.py` (13) | asli server + asli agent + asli skills, model stub karke |
 | `tests/test_android.py` (35) | saare Android skills, nakli Termux pe |
 | `tests/test_cloud.py` (55) | cloud half — generated code ka review, click coordinates, index consistency, bina key ke sab chhupa rehna. Ek bhi OpenAI call nahi jaati. |
+| `tests/test_models.py` (36) | model tiers, usage ledger, daily budget brake, fallback aur Retry-After — sab nakli transport pe, ek bhi asli call nahi. |
 
 `test_integration.py` mein iPhone wale surfaces bhi hain — `/ask` ka plain text
 jawab, `/ios` page ka har placeholder bhara hua hona, icon, manifest, aur ye ki

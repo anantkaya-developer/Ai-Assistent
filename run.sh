@@ -71,6 +71,7 @@ print('Ab server restart karo. Phone pe pehli baar warning aayegi -- Advanced > 
             && "$PY" tests/test_screen.py \
             && "$PY" tests/test_voice.py \
             && "$PY" tests/test_cloud.py \
+            && "$PY" tests/test_models.py \
             && { command -v node >/dev/null && node tests/test_mic_pick.mjs || \
                  echo "node nahi mila -- mic picker test skip"; } \
             && "$PY" test_integration.py \

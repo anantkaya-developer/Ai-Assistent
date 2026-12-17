@@ -69,12 +69,24 @@ def _openai_key() -> str:
 OPENAI_KEY = _openai_key()
 OPENAI_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
-# The workhorse: planning, delegation, reading screenshots, writing skills.
-GPT_MODEL = os.getenv("ASSISTANT_GPT", "gpt-4o")
-# The cheap one, for the calls that happen on a timer rather than because the
-# owner asked -- the watcher wakes up every few minutes whether or not there
-# is anything to say, and that bill adds up quietly.
-GPT_SMALL = os.getenv("ASSISTANT_GPT_SMALL", "gpt-4o-mini")
+# Models are asked for by tier -- smart, fast, small -- and server/models.py
+# owns the table, including the old env names below. These two constants stay
+# for the callers that still name a model directly (a banner, a file header),
+# and they read through the same table so they can never disagree with it.
+#
+#   ASSISTANT_MODEL_SMART   planning, screenshots, code  (was ASSISTANT_GPT)
+#   ASSISTANT_MODEL_FAST    everyday cloud answers       (default: small)
+#   ASSISTANT_MODEL_SMALL   timer-driven calls           (was ASSISTANT_GPT_SMALL)
+#   ASSISTANT_MODEL_FALLBACK  model to try when the primary keeps failing;
+#                             unset = the small tier, "none" = no fallback
+#   ASSISTANT_DAILY_TOKEN_BUDGET  daily token ceiling across all cloud
+#                             models; unset or 0 = no ceiling (the default,
+#                             so nothing changes until the owner asks)
+from . import models as _models  # noqa: E402  (needs DATA_DIR, defined above)
+
+MODEL_TIERS = _models.tiers()
+GPT_MODEL = MODEL_TIERS["smart"]
+GPT_SMALL = MODEL_TIERS["small"]
 EMBED_MODEL = os.getenv("ASSISTANT_EMBED", "text-embedding-3-small")
 TTS_MODEL = os.getenv("ASSISTANT_TTS", "tts-1")
 TTS_VOICE = os.getenv("ASSISTANT_TTS_VOICE", "nova")
