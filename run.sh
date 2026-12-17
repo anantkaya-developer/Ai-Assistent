@@ -57,6 +57,9 @@ case "${1:-}" in
           echo "Key save ho gayi: data/openai.key"
           echo "Ab chalao: ./launchd/restart.sh" ;;
   nokey)  rm -f data/openai.key && echo "Key hata di. Cloud features band. Server restart karo." ;;
+  google-connect)    exec "$PY" -m server.google connect ;;
+  google-status)     exec "$PY" -m server.google status ;;
+  google-disconnect) exec "$PY" -m server.google disconnect ;;
   https)  "$PY" -c "
 from server import tls
 cert, key = tls.generate()
@@ -72,6 +75,7 @@ print('Ab server restart karo. Phone pe pehli baar warning aayegi -- Advanced > 
             && "$PY" tests/test_voice.py \
             && "$PY" tests/test_cloud.py \
             && "$PY" tests/test_models.py \
+            && "$PY" tests/test_google.py \
             && { command -v node >/dev/null && node tests/test_mic_pick.mjs || \
                  echo "node nahi mila -- mic picker test skip"; } \
             && "$PY" test_integration.py \
@@ -92,5 +96,5 @@ except Exception as exc:
     print("server se jawab nahi mila: %s" % exc)
     sys.exit(1)
 ' "$@" ;;
-  *)      echo "usage: ./run.sh {server|mac|pair <code>|say <text>|key <sk-...>|nokey|test|devices|revoke <id>|https|nohttps}"; exit 1 ;;
+  *)      echo "usage: ./run.sh {server|mac|pair <code>|say <text>|key <sk-...>|nokey|google-connect|google-status|google-disconnect|test|devices|revoke <id>|https|nohttps}"; exit 1 ;;
 esac

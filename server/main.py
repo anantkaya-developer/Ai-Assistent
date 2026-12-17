@@ -24,6 +24,7 @@ from server import config
 from server.auth import Registry
 from server.brain import Brain
 from server.cloud import Cloud
+from server.google import GoogleConnectors
 from server import feed
 from server.gpt import Unavailable
 from server.hub import Device, Hub
@@ -72,6 +73,7 @@ async def lifespan(_: FastAPI):
     log.info("  model %s: %s", config.MODEL,
              "loaded" if ready else "NOT FOUND -- run: ollama pull " + config.MODEL)
     log.info("  %s", cloud.banner())
+    log.info("  %s", google.banner())
     log.info("  pairing code for a new device: %s  (valid %d min)",
              code, config.PAIR_CODE_TTL // 60)
     log.info("")
@@ -93,6 +95,7 @@ async def lifespan(_: FastAPI):
     watching.cancel()
     await brain.close()
     await cloud.close()
+    await google.close()
 
 
 app = FastAPI(title="Personal Assistant", lifespan=lifespan)
@@ -117,8 +120,11 @@ reminders = Reminders()
 # channel every other unprompted message uses.
 cloud = Cloud(hub, ears, facts=facts, reminders=reminders,
               announce=lambda text, kind: raise_alert(text, kind))
+# Gmail + Calendar, absent until the owner runs ./run.sh google-connect.
+google = GoogleConnectors()
 knowledge = Knowledge(hub, brain, facts, reminders,
-                      recent=lambda: history.recent(), cloud=cloud)
+                      recent=lambda: history.recent(), cloud=cloud,
+                      google=google)
 
 # Everything the assistant says without being asked first. The page polls for
 # these rather than holding a socket open: an alert that arrives fifteen

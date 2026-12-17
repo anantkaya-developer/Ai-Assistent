@@ -13,10 +13,13 @@ about together:
            data/usage.json. The log already said this, but a log line is
            not something an owner can add up, and "kitna kharcha hua" is a
            fair question for a thing that spends money while they sleep.
-  Budget   An optional daily token ceiling, checked before a call. Off by
-           default (0): a brake the owner never asked for, engaging in the
-           middle of a mission, would be worse than the bill it saved.
-           Set ASSISTANT_DAILY_TOKEN_BUDGET to turn it on.
+  Budget   A daily token ceiling, checked before a call. It defaults to
+           DEFAULT_DAILY_TOKEN_BUDGET -- generous enough for a normal
+           mission day (the watcher alone is ~125k tokens/day on the
+           small tier), low enough that a runaway loop stops the same
+           day instead of at the end of the month. The owner asked for
+           low charges, so the brake is on; ASSISTANT_DAILY_TOKEN_BUDGET
+           raises or lowers it, and 0 switches it off entirely.
 
 Nothing here needs a key, and nothing here runs at all without one -- the
 ledger is only written by calls that already happened.
@@ -39,6 +42,20 @@ KEEP_DAYS = 90
 
 TIERS = ("smart", "fast", "small")
 
+# 500k tokens/day: the watcher (every 5 min, quiet hours off) is roughly
+# 125k small-tier tokens, a 20-step mission roughly 90k smart tokens, a
+# 12-step screen-control run a few tens of thousands of fast tokens. So
+# 500k covers watcher + two missions + screen work with room to spare,
+# while capping a pathological day at roughly $2-3 even if every token
+# billed at smart-tier prices. Typical days land far below it.
+DEFAULT_DAILY_TOKEN_BUDGET = 500_000
+
+# Output caps when a caller does not name one. max_tokens only bills what
+# is actually generated, but an uncapped small-tier JSON verdict or a
+# fast-tier summary that rambles is money for words nobody reads. Smart
+# keeps the room planning and code need.
+DEFAULT_MAX_TOKENS = {"smart": 1200, "fast": 700, "small": 400}
+
 
 def _env(*names: str, default: str = "") -> str:
     for name in names:
@@ -51,15 +68,23 @@ def _env(*names: str, default: str = "") -> str:
 def tiers() -> dict:
     """The tier table, read fresh so tests (and a restart) see env changes.
 
-    smart  planning, screenshots, code -- the workhorse (was ASSISTANT_GPT)
-    fast   everyday cloud answers where latency matters more than depth
-    small  timer-driven calls: the watcher, drafting, analysis
+    smart  planning, missions, code -- gpt-6.2-sol, the everyday
+           coding/agent model (was ASSISTANT_GPT)
+    fast   vision/screen control and writing -- gpt-6.1-terra, pitched
+           for computer use, half the smart price
+    small  timer-driven and high-volume calls: the watcher, drafting,
+           analysis -- gpt-6-luna, the cheapest tier
            (was ASSISTANT_GPT_SMALL)
+
+    The previous defaults (the gpt-4o family) shut down on 2027-01-14,
+    so they are gone from the defaults entirely; an owner who pinned
+    them via the legacy env names still gets exactly what they pinned.
     """
-    smart = _env("ASSISTANT_MODEL_SMART", "ASSISTANT_GPT", default="gpt-4o")
+    smart = _env("ASSISTANT_MODEL_SMART", "ASSISTANT_GPT",
+                 default="gpt-6.2-sol")
     small = _env("ASSISTANT_MODEL_SMALL", "ASSISTANT_GPT_SMALL",
-                 default="gpt-4o-mini")
-    fast = _env("ASSISTANT_MODEL_FAST", default=small)
+                 default="gpt-6-luna")
+    fast = _env("ASSISTANT_MODEL_FAST", default="gpt-6.1-terra")
     return {"smart": smart, "fast": fast, "small": small}
 
 
@@ -94,21 +119,25 @@ def fallback_model(primary: str, table: Optional[dict] = None) -> str:
 
 
 def daily_token_budget() -> int:
-    """The owner's daily token ceiling, or 0 for no ceiling.
+    """The owner's daily token ceiling; 0 means no ceiling.
 
-    Read fresh for the same reason tiers are. A value that does not parse
-    is treated as no ceiling and logged, rather than crashing the server
-    over a typo in a setting that is supposed to protect the owner.
+    Unset means DEFAULT_DAILY_TOKEN_BUDGET: the owner asked for low
+    charges, so the brake ships on, sized so a normal day never feels
+    it. An explicit 0 is the owner switching it off, and is honoured.
+    Read fresh for the same reason tiers are. A value that does not
+    parse falls back to the default and is logged, rather than crashing
+    the server -- or silently removing the brake -- over a typo.
     """
     raw = os.getenv("ASSISTANT_DAILY_TOKEN_BUDGET", "").strip()
     if not raw:
-        return 0
+        return DEFAULT_DAILY_TOKEN_BUDGET
     try:
         return max(0, int(raw))
     except ValueError:
         log.warning("ASSISTANT_DAILY_TOKEN_BUDGET=%r is not a number -- "
-                    "ignoring it", raw)
-        return 0
+                    "using the default %d", raw,
+                    DEFAULT_DAILY_TOKEN_BUDGET)
+        return DEFAULT_DAILY_TOKEN_BUDGET
 
 
 class UsageLedger:

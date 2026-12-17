@@ -159,7 +159,7 @@ class GPT:
     async def chat(self, messages: list[dict], *, tools: list[dict] | None = None,
                    model: str | None = None, tier: str = "smart",
                    temperature: float = 0.2,
-                   max_tokens: int = 900,
+                   max_tokens: int | None = None,
                    force_json: bool = False) -> dict:
         """One turn. Returns the raw assistant message, tool calls included.
 
@@ -170,12 +170,15 @@ class GPT:
 
         Callers name a tier ("smart" unless they say otherwise); an explicit
         `model` still wins, for the few places that genuinely mean one.
+        An unnamed max_tokens takes the tier's cap from models.py, so a
+        small-tier verdict cannot ramble at smart-tier length.
         """
         body: dict = {
             "model": model or self.model_for(tier),
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_tokens": (max_tokens if max_tokens is not None
+                           else models.DEFAULT_MAX_TOKENS.get(tier, 900)),
         }
         if tools:
             body["tools"] = tools
@@ -249,13 +252,32 @@ class GPT:
         instant. This is for the sentences worth sounding human: a briefing
         read out in the morning, a mission report, an alert that has to cut
         through a room.
+
+        Off unless the owner set ASSISTANT_TTS: the old default model
+        shuts down on 2027-01-06 and its successor is not on this
+        endpoint, so shipping it as a default would be shipping a
+        breakage with a date on it. Refusing cleanly here leaves the
+        free local voice exactly as it was.
         """
-        return await self._post("/audio/speech", {
-            "model": config.TTS_MODEL,
-            "voice": voice or config.TTS_VOICE,
-            "input": text[:4000],
-            "response_format": "mp3",
-        }, raw=True)
+        if not config.TTS_MODEL:
+            raise Unavailable(
+                "Cloud awaaz band hai (ASSISTANT_TTS set nahi hai) -- "
+                "browser ki muft awaaz waise hi chalegi.")
+        try:
+            return await self._post("/audio/speech", {
+                "model": config.TTS_MODEL,
+                "voice": voice or config.TTS_VOICE,
+                "input": text[:4000],
+                "response_format": "mp3",
+            }, raw=True)
+        except Unavailable as exc:
+            if config.TTS_MODEL == "tts-1":
+                raise Unavailable(
+                    f"{exc} (tts-1 2027-01-06 ko band ho raha hai; "
+                    "ASSISTANT_TTS hata do to browser ki muft awaaz "
+                    "chalegi, ya README mein migration note dekho.)",
+                    retryable=exc.retryable) from exc
+            raise
 
 
 # ---- turning the hub catalog into OpenAI tools --------------------------
